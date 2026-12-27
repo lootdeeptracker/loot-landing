@@ -4,6 +4,7 @@
  *   1. o botão "Solicitar acesso" leva ao cadastro do Loot Player repassando utm_source, utm_medium e utm_campaign da visita, e os
  *      links do PRÓPRIO site levam a utm junto (só no endereço: sem cookie e sem armazenamento), para o botão da 2ª página ainda
  *      saber de onde a pessoa veio (25/12/2026: abrir o Loot Teams ou trocar o idioma perdia a utm, e o pedido chegava sem origem);
+ *      O link com utm própria (data-utm, o Solicitar acesso do blog) leva a dele quando a visita não trouxe nenhuma (3.10.6);
  *   2. manda ao tracker do Loot (aba "Landing" do /admin) os eventos da visita: sem cookie, sem localStorage, sem identificador; a
  *      visita da página aberta por DENTRO do site vai sem a utm (a chegada pela campanha conta uma vez);
  *   3. tira utm/fbclid da barra de endereço depois de lidos;
@@ -145,11 +146,26 @@
     } catch (e) { return CADASTRO_DO_PLAYER; }
   }
 
+  // 1c. o link com a utm PRÓPRIA (data-utm="fonte|meio|campanha": o Solicitar acesso do blog, 3.10.6): sem a utm da visita, ele leva a
+  //     dele (o pedido chega com origem "blog"); com a utm da visita, a da visita vale (a 1ª chegada, como em todo o site). Do Not Track
+  //     ou Global Privacy Control: nada é repassado, nem a do link.
+  function linkComUtmPropria(el) {
+    try {
+      var p = String(el.getAttribute('data-utm') || '').split('|');
+      if (privado || utm.source || !limpo(p[0])) return null;
+      var u = new URL(CADASTRO_DO_PLAYER);
+      u.searchParams.set('utm_source', limpo(p[0]));
+      if (limpo(p[1])) u.searchParams.set('utm_medium', limpo(p[1]));
+      if (limpo(p[2])) u.searchParams.set('utm_campaign', limpo(p[2]));
+      return u.toString();
+    } catch (e) { return null; }
+  }
+
   function prepararLinks() {
     try {
       var destino = linkDoCadastro();
       var acesso = document.querySelectorAll('[data-acao="solicitar-acesso"]');
-      for (var i = 0; i < acesso.length; i++) acesso[i].setAttribute('href', destino);
+      for (var i = 0; i < acesso.length; i++) acesso[i].setAttribute('href', linkComUtmPropria(acesso[i]) || destino);
     } catch (e) {}
     levarUtmNosLinks();
   }
@@ -321,5 +337,7 @@
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar);
   else iniciar();
+  // o conteúdo que outro script desenhou depois (o blog: assets/loot-blog.js) ganha os mesmos links
+  document.addEventListener('loot:conteudo', prepararLinks);
   window.addEventListener('load', function () { setTimeout(limparEndereco, 600); });
 })();

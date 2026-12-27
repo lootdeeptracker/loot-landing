@@ -26,3 +26,19 @@ linha "Versão de dd/mm/aaaa" da própria página (sem essa linha o script para 
 python3 tools/menu_do_sim.py
 ```
 Glossário dos termos: `docs/i18n-glossario.md` do repositório do app.
+
+## O blog (3.10.6)
+
+O blog (`/blog/` nos 4 idiomas) é a versão CURTA dos posts do Espaço Mantis que você levou à landing no /admin do Loot
+(Comunidade › Espaço Mantis › abrir o post › "Blog da landing · versão curta"). O texto e o gráfico vêm do Loot. Para publicar:
+
+```
+python3 tools/blog.py
+```
+
+O script lê a rota pública do app (só a versão curta), gera a lista e uma página por post nos 4 idiomas, baixa os gráficos para
+`blog/img/`, põe o link "Blog" no menu e no rodapé (só quando há post) e roda o `tools/idiomas.py` (sitemap incluso). Se a rota
+não responder, ele para sem mexer em nada. Depois, é o commit e o push de sempre.
+
+Entre uma geração e outra, a página do blog se completa sozinha no navegador (`assets/loot-blog.js`): o post novo aparece na lista
+e o que saiu do ar some. Rodar o script de novo deixa o HTML (o que o Google lê) igual. Teste: `python3 tools/teste_blog.py`.

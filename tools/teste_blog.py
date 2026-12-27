@@ -1,0 +1,169 @@
+#!/usr/bin/env python3
+# ============================================================================
+# O TESTE DO tools/blog.py (3.10.6). Só biblioteca padrão. Roda numa CÓPIA do repositório (a árvore de verdade nunca é tocada), com um
+# app de mentira (a rota pública /api/public/blog e a rota da imagem) num servidor local:
+#   1. dois posts: a lista e cada post nos 4 idiomas, a imagem baixada, o JSON-LD, a chamada com a utm do blog, o link "Blog" na página
+#      principal e no Loot Teams, o sitemap com a lista e os posts (hreflang), o ler.html fora do sitemap (noindex), o posts.json;
+#      o que vier a mais na rota (um campo da versão completa) não aparece em lugar nenhum;
+#   2. rodar de novo não muda nada (idempotente);
+#   3. um post sai da rota: a página e a imagem dele saem; o sitemap também;
+#   4. a rota fora do ar (500) ou fora do contrato: o script PARA e a árvore fica igual;
+#   5. nenhum post: a lista diz que os primeiros saem em breve e o link "Blog" some;
+#   6. os textos fixos do blog (TEXTOS) não dizem, em nenhum idioma, que os números vêm dos usuários do Loot nem falam em sorte
+#      (a mesma régua do banco: fn_mantis_landing_fala_da_origem e fn_mantis_tem_sorte da 20266930/20266196).
+# Uso: python3 tools/teste_blog.py   (termina em TESTE_BLOG_OK)
+# ============================================================================
+import hashlib, http.server, json, os, re, shutil, struct, subprocess, sys, tempfile, threading, unicodedata, zlib
+
+RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+FALHAS = []
+
+
+def ok(cond, nome):
+    print(('  ok    ' if cond else '  MAL   ') + nome)
+    if not cond:
+        FALHAS.append(nome)
+
+
+def png(w, h, cor):
+    linha = b'\x00' + bytes(cor) * w
+    bruto = zlib.compress(linha * h)
+    bloco = lambda t, d: struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d) & 0xffffffff)
+    return b'\x89PNG\r\n\x1a\n' + bloco(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, 2, 0, 0, 0)) + bloco(b'IDAT', bruto) + bloco(b'IEND', b'')
+
+
+def curto(i, n):
+    return {'titulo': f'Post {n} em {i}', 'ideia': f'A ideia principal do post {n} em {i}, curta e direta.\n\nO segundo parágrafo do post {n}.',
+            'alt': f'Gráfico do post {n} em {i}', 'corpo_md': 'COMPLETO_DO_LOOT'}
+
+
+ESTADO = {'posts': [], 'status': 200, 'bruto': None}
+IMAGENS = {'0123456789abcdef0123456789abcdef': png(120, 68, (62, 187, 195)), 'fedcba9876543210fedcba9876543210': png(120, 68, (200, 200, 200))}
+
+
+class App(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def do_GET(self):
+        if self.path == '/api/public/blog':
+            if ESTADO['status'] != 200:
+                self.send_response(ESTADO['status']); self.end_headers(); return
+            corpo = (ESTADO['bruto'] or json.dumps({'posts': ESTADO['posts'], 'gerado_em': '2026-12-28T00:00:00Z'})).encode()
+            self.send_response(200); self.send_header('Content-Type', 'application/json'); self.end_headers(); self.wfile.write(corpo); return
+        m = re.match(r'^/api/public/blog/imagem/([a-z0-9-]+)\?v=([0-9a-f]+)$', self.path)
+        if m and m.group(2) in IMAGENS:
+            self.send_response(200); self.send_header('Content-Type', 'image/png'); self.end_headers(); self.wfile.write(IMAGENS[m.group(2)]); return
+        self.send_response(404); self.end_headers()
+
+
+def arvore(d):
+    h = hashlib.sha256()
+    for raiz, pastas, arqs in os.walk(d):
+        pastas.sort()
+        for a in sorted(arqs):
+            p = os.path.join(raiz, a)
+            h.update(os.path.relpath(p, d).encode()); h.update(open(p, 'rb').read())
+    return h.hexdigest()
+
+
+def ler(d, rel):
+    return open(os.path.join(d, rel), encoding='utf-8').read()
+
+
+def main():
+    srv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), App)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    app = f'http://127.0.0.1:{srv.server_address[1]}'
+    post = lambda slug, n, v, quando: {'slug': slug, 'tipo': 'estudo' if n == 1 else 'dica', 'sai_em': quando, 'mantis_ref': 'COMPLETO_DO_LOOT',
+                                       'imagem': {'url': f'{app}/api/public/blog/imagem/{slug}?v={v}', 'largura': 1200, 'altura': 675},
+                                       'textos': {i: curto(i, n) for i in ['pt', 'en', 'es', 'ru']}}
+    p1 = post('mil-inscricoes-nao-bastam-a1b2c3', 1, '0123456789abcdef0123456789abcdef', '2026-12-27T13:00:00.000Z')
+    p2 = post('a-dica-do-bounty-d4e5f6', 2, 'fedcba9876543210fedcba9876543210', '2026-12-20T13:00:00.000Z')
+    tmp = tempfile.mkdtemp(prefix='teste_blog_')
+    d = os.path.join(tmp, 'site')
+    shutil.copytree(RAIZ, d, ignore=shutil.ignore_patterns('.git', '__pycache__'))
+    for a in ['blog', 'en/blog', 'es/blog', 'ru/blog']:
+        shutil.rmtree(os.path.join(d, a), ignore_errors=True)
+    roda = lambda: subprocess.run([sys.executable, '-I', os.path.join(d, 'tools', 'blog.py'), '--app', app], cwd=d, capture_output=True, text=True)
+    try:
+        print('== o blog da landing (tools/blog.py)')
+        ESTADO['posts'] = [p2, p1]
+        r = roda()
+        ok(r.returncode == 0, f'gera com 2 posts ({r.stdout.strip().splitlines()[-1] if r.stdout.strip() else r.stderr.strip()[-200:]})')
+        for l, base in [('pt', 'blog'), ('en', 'en/blog'), ('es', 'es/blog'), ('ru', 'ru/blog')]:
+            lista = ler(d, f'{base}/index.html')
+            ok(lista.index('mil-inscricoes-nao-bastam-a1b2c3') < lista.index('a-dica-do-bounty-d4e5f6'), f'{l}: a lista do mais novo para o mais velho')
+            ok(f'Post 1 em {l}' in lista and 'data-blog="lista"' in lista, f'{l}: a lista no idioma, com o script do blog')
+            pg = ler(d, f'{base}/mil-inscricoes-nao-bastam-a1b2c3.html')
+            ok(f'<h1 class="dp">Post 1 em {l}</h1>' in pg and pg.count('<p>') >= 2, f'{l}: o post com o título e os 2 parágrafos da ideia')
+            ok('utm_source=blog&amp;utm_medium=site&amp;utm_campaign=mil-inscricoes-nao-bastam-a1b2c3' in pg and 'data-acao="solicitar-acesso" data-utm="blog|site|mil-inscricoes-nao-bastam-a1b2c3"' in pg,
+               f'{l}: a chamada para o Loot com a utm do blog (Solicitar acesso e "já tenho conta")')
+            ok('https://app.lootdeep.com/community/mantis/mil-inscricoes-nao-bastam-a1b2c3?' in pg, f'{l}: "já tenho conta" leva ao post completo no Loot')
+            ok('"@type": "Article"' in pg and 'rel="canonical"' in pg and 'hreflang="ru"' in pg, f'{l}: JSON-LD de artigo, canonical e hreflang')
+            ok('src="/blog/img/mil-inscricoes-nao-bastam-a1b2c3-0123456789abcdef.png"' in pg and 'width="1200" height="675"' in pg, f'{l}: a imagem local com o tamanho (sem pular)')
+            ok('noindex' in ler(d, f'{base}/ler.html'), f'{l}: ler.html é noindex')
+            ok(app not in pg and app not in lista, f'{l}: nada aponta para o endereço de onde a rota foi lida')
+        tudo = ''.join(ler(d, os.path.join(r_, a)) for r_, _, fs in os.walk(d) for a in fs if a.endswith(('.html', '.json', '.xml')) and ('blog' in r_ or a == 'sitemap.xml'))
+        ok('COMPLETO_DO_LOOT' not in tudo, 'o que vier a mais na rota (campo da versão completa, mantis_ref) não sai em nenhuma página, no posts.json nem no sitemap')
+        sm = ler(d, 'sitemap.xml')
+        ok('<loc>https://www.lootdeep.com/blog/</loc>' in sm and '<loc>https://www.lootdeep.com/ru/blog/a-dica-do-bounty-d4e5f6.html</loc>' in sm, 'o sitemap com a lista e cada post nos 4 idiomas')
+        ok('<lastmod>2026-12-27</lastmod>' in sm and 'ler.html' not in sm, 'o post no sitemap com a data da landing; o ler.html fora')
+        ok('/teams.html</loc>' in sm, 'o Loot Teams continua no sitemap')
+        for pag in ['index.html', 'teams.html', 'ru/index.html', 'es/teams.html']:
+            s = ler(d, pag)
+            ok(s.count('<!-- blog:link -->') == 2, f'{pag}: o link "Blog" no menu e no rodapé')
+        ok(os.path.exists(os.path.join(d, 'blog/img/a-dica-do-bounty-d4e5f6-fedcba9876543210.png')), 'a imagem do post 2 baixada')
+        pj = json.loads(ler(d, 'blog/posts.json'))
+        ok([p['slug'] for p in pj['posts']] == ['mil-inscricoes-nao-bastam-a1b2c3', 'a-dica-do-bounty-d4e5f6'], 'o posts.json com os 2, na ordem')
+        antes = arvore(d)
+        r = roda()
+        ok(r.returncode == 0 and arvore(d) == antes, 'rodar de novo não muda nada (idempotente)')
+        ESTADO['posts'] = [p1]
+        r = roda()
+        ok(r.returncode == 0 and not os.path.exists(os.path.join(d, 'ru/blog/a-dica-do-bounty-d4e5f6.html'))
+           and not os.path.exists(os.path.join(d, 'blog/img/a-dica-do-bounty-d4e5f6-fedcba9876543210.png'))
+           and 'a-dica-do-bounty' not in ler(d, 'sitemap.xml') and 'a-dica-do-bounty' not in ler(d, 'es/blog/index.html'),
+           'o post que saiu da rota: a página (4 idiomas), a imagem, o sitemap e a lista sem ele')
+        antes = arvore(d)
+        ESTADO['status'] = 500
+        r = roda()
+        ok(r.returncode != 0 and arvore(d) == antes, 'a rota fora do ar (500): o script para e a árvore fica igual')
+        ESTADO['status'] = 200; ESTADO['bruto'] = '{"erro": true}'
+        r = roda()
+        ok(r.returncode != 0 and arvore(d) == antes, 'a rota fora do contrato: o script para e a árvore fica igual')
+        ESTADO['bruto'] = None; ESTADO['posts'] = [dict(p1, textos={'pt': curto('pt', 1)})]
+        r = roda()
+        ok(r.returncode == 0 and 'mil-inscricoes' not in ler(d, 'blog/index.html'), 'post sem os 4 idiomas é ignorado (a régua da rota)')
+        ESTADO['posts'] = []
+        r = roda()
+        ok(r.returncode == 0 and 'Os primeiros estudos saem em breve.' in ler(d, 'blog/index.html') and '<!-- blog:link -->' not in ler(d, 'index.html')
+           and '<!-- blog:link -->' not in ler(d, 'ru/teams.html'), 'nenhum post: a lista diz "em breve" e o link "Blog" some do menu e do rodapé')
+        # 6. os textos fixos do blog: a régua do banco (fn_mantis_landing_fala_da_origem, fn_mantis_tem_sorte)
+        sys.path.insert(0, os.path.join(d, 'tools'))
+        import blog  # noqa: E402
+        # a normalização do banco (fn_loot_nick_norm): minúsculas e sem acento SÓ nas letras latinas (o cirílico fica como está)
+        tira = lambda c: ''.join(x for x in unicodedata.normalize('NFD', c) if unicodedata.category(x) != 'Mn')
+        norm = lambda s: ''.join(tira(c) if ord(c) < 0x250 else c for c in s.lower())
+        origem = [r'\b(usuari[oa]s?|jogador(es|as?)?|membros?|clientes?|assinantes?|maos|dados|base|historicos?|registros?)\s+(do|da|de)\s+loot\b',
+                  r'\bnoss[oa]s\s+(usuari|jogador|membro|cliente|assinante|time|base)', r"\bloot('s)?\s+(users|players|members|customers|clients|subscribers|data|database|hands)\b",
+                  r'\b(users?|players?|members?|customers?|clients?|subscribers?|hands|data)\s+(of|from)\s+loot\b', r'\bour\s+(users?|players?|members?|customers?|clients?|subscribers?|database)\b',
+                  r'\b(usuari[oa]s?|jugador(es|as?)?|miembros?|clientes?|suscriptor(es)?|manos|datos|base)\s+(de|del)\s+loot\b', r'\bnuestr[oa]s\s+(usuari|jugador|miembro|cliente|suscriptor|equipo|base)',
+                  r'(пользовател|игрок|участник|клиент|подписчик|раздач|данн|баз[аеуыо])[а-яё]*\s+loot', r'loot[а-яё-]*\s+(пользовател|игрок|участник|клиент|данн|раздач|баз)',
+                  r'(^|[^а-яё])наш(и|их|им|ими|его|ей|у)?\s+(пользовател|игрок|участник|клиент|подписчик|баз)',
+                  r'\b(sorte|sortud|luck|lucky|unlucky|suerte|suertud|afortunad)', r'удач|везени|везуч']
+        achados = [(l, k) for l, t in blog.TEXTOS.items() for k, v in t.items() if isinstance(v, str) and any(re.search(p, norm(v)) for p in origem)]
+        ok(not achados, f'os textos fixos do blog não dizem de onde vêm os números nem falam em sorte, nos 4 idiomas {achados or ""}')
+        ok(all(re.search(p, norm(x)) for p, x in [(origem[0], 'Medimos as mãos dos jogadores do Loot'), (origem[7], 'по данным пользователей Loot')]),
+           'a régua do teste pega a frase proibida (controle)')
+    finally:
+        srv.shutdown()
+        shutil.rmtree(tmp, ignore_errors=True)
+    print()
+    if FALHAS:
+        print(f'TESTE_BLOG_FALHOU ({len(FALHAS)})'); sys.exit(1)
+    print('TESTE_BLOG_OK')
+
+
+if __name__ == '__main__':
+    main()
