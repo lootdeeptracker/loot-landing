@@ -1,8 +1,11 @@
 /*
  * loot-site.js · o script do site (www.lootdeep.com), em todas as páginas e idiomas.
  * Faz quatro coisas, sem biblioteca:
- *   1. o botão "Solicitar acesso" leva ao cadastro do Loot Player repassando utm_source, utm_medium e utm_campaign da visita;
- *   2. manda ao tracker do Loot (aba "Landing" do /admin) os eventos da visita: sem cookie, sem localStorage, sem identificador;
+ *   1. o botão "Solicitar acesso" leva ao cadastro do Loot Player repassando utm_source, utm_medium e utm_campaign da visita, e os
+ *      links do PRÓPRIO site levam a utm junto (só no endereço: sem cookie e sem armazenamento), para o botão da 2ª página ainda
+ *      saber de onde a pessoa veio (25/12/2026: abrir o Loot Teams ou trocar o idioma perdia a utm, e o pedido chegava sem origem);
+ *   2. manda ao tracker do Loot (aba "Landing" do /admin) os eventos da visita: sem cookie, sem localStorage, sem identificador; a
+ *      visita da página aberta por DENTRO do site vai sem a utm (a chegada pela campanha conta uma vez);
  *   3. tira utm/fbclid da barra de endereço depois de lidos;
  *   4. o aviso de cookies e o Meta Pixel: o fbevents.js da Meta só carrega DEPOIS do aceite. A escolha fica no localStorage
  *      ('loot_cookies' = 'sim' | 'nao'), o único dado de consentimento que o site guarda. Recusar = nada da Meta carrega.
@@ -33,6 +36,8 @@
       rolagem90: 'rolagem_90'
     }
   };
+  // os endereços do PRÓPRIO site (com e sem www): link para eles leva a utm; visita que veio deles não é chegada nova
+  var PROPRIO_SITE = ['www.lootdeep.com', 'lootdeep.com'];
   // o cadastro do Loot Player no app (com a porta limitada, a mesma página vira o pedido de acesso)
   var CADASTRO_DO_PLAYER = 'https://app.lootdeep.com/player-signup';
   // o Meta Pixel (anúncios do Instagram e do Facebook): só com o aceite no aviso de cookies
@@ -79,16 +84,30 @@
     } catch (e) { return null; }
   }
 
+  // o endereço é do próprio site? (a página aberta agora, o www ou o domínio sem www; http ou https)
+  function doProprioSite(u) {
+    if (u.origin === window.location.origin) return true;
+    return (u.protocol === 'https:' || u.protocol === 'http:') && PROPRIO_SITE.indexOf(u.hostname.toLowerCase()) >= 0;
+  }
+
+  // a visita veio de outra página do próprio site (navegação interna: a utm que veio junto no endereço não é chegada nova)
+  function veioDoProprioSite() {
+    try { return !!document.referrer && doProprioSite(new URL(document.referrer)); } catch (e) { return false; }
+  }
+
   function enviar(evento) {
     if (privado) return;
     try {
       var c = CONTRATO.campos, dados = {};
+      // a CHEGADA conta uma vez: a visita de uma página aberta por dentro do site vai sem a utm (a utm viajou no link só para o
+      // "Solicitar acesso" de lá saber a origem); os cliques continuam com ela (são de quem chegou pela campanha)
+      var semUtm = evento === CONTRATO.eventos.visita && veioDoProprioSite();
       dados[c.pagina] = pagina();
       dados[c.idioma] = idioma();
       dados[c.ref] = origemDaVisita();
-      dados[c.utmSource] = utm.source;
-      dados[c.utmMedium] = utm.medium;
-      dados[c.utmCampaign] = utm.campaign;
+      dados[c.utmSource] = semUtm ? null : utm.source;
+      dados[c.utmMedium] = semUtm ? null : utm.medium;
+      dados[c.utmCampaign] = semUtm ? null : utm.campaign;
       dados[c.evento] = evento;
       var corpo = JSON.stringify(dados);
       if (corpo.length > CONTRATO.tetoDoCorpo) return;
@@ -131,6 +150,40 @@
       var destino = linkDoCadastro();
       var acesso = document.querySelectorAll('[data-acao="solicitar-acesso"]');
       for (var i = 0; i < acesso.length; i++) acesso[i].setAttribute('href', destino);
+    } catch (e) {}
+    levarUtmNosLinks();
+  }
+
+  // 1b. a navegação DENTRO do site leva a utm da visita no endereço (o Loot Teams, o idioma, os manuais): a próxima página lê de novo
+  //     e o "Solicitar acesso" de lá continua com a origem. Só o próprio site (relativo, www.lootdeep.com ou lootdeep.com); e-mail e
+  //     link de fora ficam como estão; link que já tem utm_source não muda. A âncora da PRÓPRIA página (/teams.html#planos dentro da
+  //     teams.html) vira só '#planos': rola sem recarregar. Do Not Track ou Global Privacy Control: nada é repassado.
+  function caminhoDaPagina(p) {
+    // '/en/index.html', '/en/' e '/en' são a mesma página; '/teams.html' e '/teams' também
+    return String(p || '/').replace(/\/index\.html$/i, '/').replace(/\.html$/i, '').replace(/(.)\/$/, '$1');
+  }
+
+  function levarUtmNosLinks() {
+    if (privado || !utm.source) return;
+    try {
+      var links = document.querySelectorAll('a[href]');
+      for (var i = 0; i < links.length; i++) {
+        var a = links[i];
+        var bruto = a.getAttribute('href') || '';
+        if (bruto.charAt(0) === '#' || /^(mailto|tel|javascript):/i.test(bruto)) continue;
+        var u = new URL(bruto, window.location.href);
+        if (!doProprioSite(u) || u.searchParams.has('utm_source')) continue;
+        if (u.hash && !u.search && caminhoDaPagina(u.pathname) === caminhoDaPagina(window.location.pathname)) {
+          a.setAttribute('href', u.hash);
+          continue;
+        }
+        u.searchParams.set('utm_source', utm.source);
+        if (utm.medium) u.searchParams.set('utm_medium', utm.medium);
+        if (utm.campaign) u.searchParams.set('utm_campaign', utm.campaign);
+        // o relativo continua relativo; o absoluto (o www ou o sem www) continua absoluto
+        var absoluto = /^[a-z][a-z0-9+.-]*:|^\/\//i.test(bruto);
+        a.setAttribute('href', absoluto ? u.href : u.pathname + u.search + u.hash);
+      }
     } catch (e) {}
   }
 
