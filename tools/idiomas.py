@@ -21,15 +21,37 @@ SITE = 'https://www.lootdeep.com'
 IDIOMAS = ['pt', 'en', 'ru', 'es']
 OG_LOCALE = {'pt': 'pt_BR', 'en': 'en_US', 'ru': 'ru_RU', 'es': 'es_ES'}
 ROTULO = {'pt': 'Idioma', 'en': 'Language', 'ru': 'Язык', 'es': 'Idioma'}
-PAGINAS = ['index.html', 'guias.html', 'manual-jogador.html', 'manual-coach.html', 'manual-eqty.html', 'privacidade.html', 'termos.html']
+PAGINAS = ['index.html', 'teams.html', 'guias.html', 'manual-jogador.html', 'manual-coach.html', 'manual-eqty.html', 'privacidade.html', 'termos.html']
+# o blog (3.10.6): a lista e a página do post novo saem do tools/blog.py, e cada post é uma página (blog/<slug>.html) listada no
+# retrato blog/posts.json da última geração. Sem o blog gerado, nada disto entra.
+BLOG = ['blog/index.html', 'blog/ler.html']
 # as páginas legais mudam pouco: no sitemap vão mensais, com prioridade baixa e a data da "Versão de dd/mm/aaaa" da página
 LEGAIS = {'privacidade.html', 'termos.html'}
 
 
 def caminho(lang, pagina):
-    """A URL pública da página naquele idioma (o index é a pasta)."""
+    """A URL pública da página naquele idioma (o index é a pasta, também numa subpasta: blog/index.html → /blog/)."""
     base = '/' if lang == 'pt' else f'/{lang}/'
-    return base if pagina == 'index.html' else base + pagina
+    if pagina == 'index.html':
+        return base
+    if pagina.endswith('/index.html'):
+        return base + pagina[:-len('index.html')]
+    return base + pagina
+
+
+def posts_do_blog():
+    """Os posts da última geração do blog (blog/posts.json): [(pagina, data AAAA-MM-DD da landing)]."""
+    arq = os.path.join(RAIZ, 'blog', 'posts.json')
+    if not os.path.exists(arq):
+        return []
+    import json
+    return [(f"blog/{p['slug']}.html", str(p['sai_em'])[:10]) for p in json.load(open(arq, encoding='utf-8')).get('posts', [])]
+
+
+def paginas():
+    """Todas as páginas que a fiação cobre: as de sempre e, com o blog gerado, a lista, a do post novo e cada post."""
+    blog = [b for b in BLOG if os.path.exists(os.path.join(RAIZ, b))]
+    return PAGINAS + blog + [p for p, _ in posts_do_blog() if os.path.exists(os.path.join(RAIZ, p))]
 
 
 def bloco(nome, conteudo):
@@ -176,7 +198,8 @@ def processar_simulador(lang):
 
 def sitemap():
     urls = []
-    for pagina in [p for p in PAGINAS if 'noindex' not in open(os.path.join(RAIZ, p), encoding='utf-8').read()]:
+    datas_dos_posts = dict(posts_do_blog())
+    for pagina in [p for p in paginas() if 'noindex' not in open(os.path.join(RAIZ, p), encoding='utf-8').read()]:
         alternativas = ''.join(
             f'\n    <xhtml:link rel="alternate" hreflang="{l}" href="{SITE}{caminho(l, pagina)}" />' for l in IDIOMAS
         ) + f'\n    <xhtml:link rel="alternate" hreflang="x-default" href="{SITE}{caminho("pt", pagina)}" />'
@@ -185,6 +208,11 @@ def sitemap():
             if not versao:
                 raise SystemExit(f'{pagina}: sem a linha "Versão de dd/mm/aaaa" (é dela que sai o lastmod do sitemap)')
             extra = f'\n    <lastmod>{versao.group(3)}-{versao.group(2)}-{versao.group(1)}</lastmod>\n    <changefreq>monthly</changefreq>\n    <priority>0.3</priority>'
+        elif pagina in datas_dos_posts:
+            # o post do blog: a data em que saiu na landing
+            extra = f'\n    <lastmod>{datas_dos_posts[pagina]}</lastmod>\n    <changefreq>monthly</changefreq>\n    <priority>0.6</priority>'
+        elif pagina == 'blog/index.html':
+            extra = '\n    <changefreq>weekly</changefreq>\n    <priority>0.7</priority>'
         else:
             extra = f'\n    <changefreq>weekly</changefreq>\n    <priority>{"1.0" if pagina == "index.html" else "0.6"}</priority>'
         for l in IDIOMAS:
@@ -195,9 +223,9 @@ def sitemap():
     open(os.path.join(RAIZ, 'sitemap.xml'), 'w', encoding='utf-8').write(xml)
 
 
-if __name__ == '__main__':
+def rodar():
     for lang in IDIOMAS:
-        for pagina in PAGINAS:
+        for pagina in paginas():
             processar_pagina(lang, pagina)
         if lang != 'pt':
             processar_simulador(lang)
@@ -207,4 +235,8 @@ if __name__ == '__main__':
     if "'Oswald'" not in c:
         open(css, 'w', encoding='utf-8').write(c.replace("'Pathway Gothic One', sans-serif", "'Pathway Gothic One', 'Oswald', sans-serif"))
     sitemap()
+
+
+if __name__ == '__main__':
+    rodar()
     print('ok')
