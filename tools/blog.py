@@ -455,7 +455,7 @@ def link_do_blog(com_posts):
                 s = re.sub(r'(<div><strong>Loot Player</strong>[\s\S]*?)(</div>)', lambda m: m.group(1) + lk + m.group(2), s, count=1)
                 # no menu: o último item dos links do menu (no celular o menu de links some, como os outros)
                 s = re.sub(r'(<div class="nav-links">[\s\S]*?)(</div>)', lambda m: m.group(1) + lk + m.group(2), s, count=1)
-            open(arq, 'w', encoding='utf-8').write(s)
+            open(arq, 'w', encoding='utf-8', newline='\n').write(s)
 
 
 def main(argv):
@@ -474,10 +474,10 @@ def main(argv):
             if nome.endswith('.html') and nome not in ('index.html', 'ler.html') and nome[:-5] not in gerados:
                 os.remove(os.path.join(pasta, nome))
                 print(f'  saiu: /{"" if l == "pt" else l + "/"}blog/{nome}')
-        open(os.path.join(pasta, 'index.html'), 'w', encoding='utf-8').write(pagina_da_lista(l, posts, imgs, gerados))
-        open(os.path.join(pasta, 'ler.html'), 'w', encoding='utf-8').write(pagina_ler(l, gerados))
+        open(os.path.join(pasta, 'index.html'), 'w', encoding='utf-8', newline='\n').write(pagina_da_lista(l, posts, imgs, gerados))
+        open(os.path.join(pasta, 'ler.html'), 'w', encoding='utf-8', newline='\n').write(pagina_ler(l, gerados))
         for p in posts:
-            open(os.path.join(pasta, f"{p['slug']}.html"), 'w', encoding='utf-8').write(pagina_do_post(l, p, imgs[p['slug']][l], gerados))
+            open(os.path.join(pasta, f"{p['slug']}.html"), 'w', encoding='utf-8', newline='\n').write(pagina_do_post(l, p, imgs[p['slug']][l], gerados))
     # a imagem que nenhum post usa mais sai
     pasta_img = os.path.join(RAIZ, 'blog', 'img')
     if os.path.isdir(pasta_img):
@@ -490,7 +490,7 @@ def main(argv):
                           'imagens': {l: ({'url': f"/blog/img/{imgs[p['slug']][l]}", 'largura': p['imagens'][l].get('largura'), 'altura': p['imagens'][l].get('altura')}
                                           if imgs[p['slug']][l] else None) for l in IDIOMAS},
                           'textos': p['textos']} for p in posts]}
-    open(os.path.join(RAIZ, 'blog', 'posts.json'), 'w', encoding='utf-8').write(json.dumps(retrato, ensure_ascii=False, indent=1) + '\n')
+    open(os.path.join(RAIZ, 'blog', 'posts.json'), 'w', encoding='utf-8', newline='\n').write(json.dumps(retrato, ensure_ascii=False, indent=1) + '\n')
     link_do_blog(bool(posts))
     idiomas.rodar()
     print(f'blog: {len(posts)} post(s) · {", ".join(gerados) or "nenhum"}')

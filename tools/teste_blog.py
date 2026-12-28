@@ -155,6 +155,10 @@ def main():
         ok(r.returncode == 0 and interno not in ler(d, 'blog/index.html') and not os.path.exists(os.path.join(d, f'blog/{interno}.html'))
            and interno not in ler(d, 'sitemap.xml') and 'a-dica-do-bounty' in ler(d, 'blog/index.html'),
            'o post com o nome interno no endereço é ignorado (nem página, nem sitemap, nem link); o resto segue')
+        # revisão 2 de 28/12 (W1): no Windows, open(..., 'w') em modo texto grava CRLF e o git status do founder mostra a landing inteira
+        sem_lf = [f'{a}:{n}' for a in ['blog.py', 'idiomas.py'] for n, x in enumerate(ler(d, f'tools/{a}').splitlines(), 1)
+                  if re.search(r"'w'\s*,\s*encoding", x) and "newline='\\n'" not in x]
+        ok(not sem_lf, f"toda escrita de texto do gerador grava LF (newline='\\n'), também no Windows {sem_lf or ''}")
         js = ler(d, 'assets/loot-blog.js')
         ok("NOME_INTERNO.test(p.slug)" in js, 'o navegador também não desenha post com o nome interno no endereço (loot-blog.js)')
         ESTADO['posts'] = []

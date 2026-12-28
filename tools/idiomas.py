@@ -172,7 +172,7 @@ def processar_pagina(lang, pagina):
         s = s.replace('"./assets/', '"/assets/')
     if lang == 'ru':
         s = s.replace("'Pathway Gothic One', sans-serif", "'Pathway Gothic One', 'Oswald', sans-serif")
-    open(arq, 'w', encoding='utf-8').write(s)
+    open(arq, 'w', encoding='utf-8', newline='\n').write(s)
 
 
 def processar_simulador(lang):
@@ -182,7 +182,7 @@ def processar_simulador(lang):
     s = s.replace("window.DC_BASE = '/sim/';", f"window.DC_BASE = '/{lang}/sim/';")
     titulo = {'en': 'Loot simulator', 'ru': 'Симулятор Loot', 'es': 'Simulador de Loot'}[lang]
     s = s.replace('<title>Simulador do Loot</title>', f'<title>{titulo}</title>')
-    open(os.path.join(RAIZ, lang, 'sim', 'index.html'), 'w', encoding='utf-8').write(s)
+    open(os.path.join(RAIZ, lang, 'sim', 'index.html'), 'w', encoding='utf-8', newline='\n').write(s)
     if lang == 'ru':
         for nome in os.listdir(os.path.join(RAIZ, 'ru', 'sim')):
             if nome.endswith('.dc.html'):
@@ -193,7 +193,7 @@ def processar_simulador(lang):
                 if 'family=Oswald' not in t:
                     t = t.replace('family=Pathway+Gothic+One&amp;', 'family=Pathway+Gothic+One&amp;family=Oswald:wght@400&amp;')
                 t = re.sub(r'(family=Oswald:wght@400&amp;)+', r'\1', t)
-                open(p, 'w', encoding='utf-8').write(t)
+                open(p, 'w', encoding='utf-8', newline='\n').write(t)
 
 
 def sitemap():
@@ -220,7 +220,7 @@ def sitemap():
     xml = ('<?xml version="1.0" encoding="UTF-8"?>\n'
            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n'
            + '\n'.join(urls) + '\n</urlset>\n')
-    open(os.path.join(RAIZ, 'sitemap.xml'), 'w', encoding='utf-8').write(xml)
+    open(os.path.join(RAIZ, 'sitemap.xml'), 'w', encoding='utf-8', newline='\n').write(xml)
 
 
 def rodar():
@@ -233,7 +233,7 @@ def rodar():
     css = os.path.join(RAIZ, 'assets', 'docs.css')
     c = open(css, encoding='utf-8').read()
     if "'Oswald'" not in c:
-        open(css, 'w', encoding='utf-8').write(c.replace("'Pathway Gothic One', sans-serif", "'Pathway Gothic One', 'Oswald', sans-serif"))
+        open(css, 'w', encoding='utf-8', newline='\n').write(c.replace("'Pathway Gothic One', sans-serif", "'Pathway Gothic One', 'Oswald', sans-serif"))
     sitemap()
 
 
