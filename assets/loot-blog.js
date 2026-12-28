@@ -40,17 +40,20 @@
   }
   // o post conferido (a mesma régua da rota e do tools/blog.py): fora dela, não se desenha
   function valido(p) {
-    if (!p || !SLUG.test(p.slug || '') || !T.tipos || !T.tipos[p.tipo] || !p.textos || !p.textos[L] || !p.imagem || typeof p.imagem.url !== 'string') return false;
-    var t = p.textos[L];
-    return typeof t.titulo === 'string' && typeof t.ideia === 'string' && typeof t.alt === 'string';
+    if (!p || !SLUG.test(p.slug || '') || !T.tipos || !T.tipos[p.tipo] || !p.textos || !p.textos[L] || !p.imagens || typeof p.imagens !== 'object') return false;
+    var t = p.textos[L], im = p.imagens[L];
+    // a imagem do idioma (a reserva do PT o app já resolveu); null = só texto
+    if (im != null && (typeof im.url !== 'string' || typeof t.alt !== 'string')) return false;
+    return typeof t.titulo === 'string' && typeof t.ideia === 'string';
   }
+  function imagem(p) { return p.imagens ? p.imagens[L] : null; }
   function dimensoes(p) {
-    var w = p.imagem && p.imagem.largura, h = p.imagem && p.imagem.altura;
+    var im = imagem(p), w = im && im.largura, h = im && im.altura;
     return w > 0 && h > 0 ? ' width="' + Math.floor(w) + '" height="' + Math.floor(h) + '"' : '';
   }
   function chamada(slug) {
     var camp = slug || 'blog';
-    var conta = slug ? APP + '/community/mantis/' + slug + '?' + utm(slug) : APP + '/community/mantis?' + utm('blog');
+    var conta = slug ? APP + '/api/public/blog/abrir/' + slug + '?' + utm(slug) : APP + '/api/public/blog/abrir?' + utm('blog');
     return '<section class="card blog-chamada"><h2 class="dp">' + esc(T.cta_titulo) + '</h2><p>' + esc(T.cta_texto) + '</p><div class="botoes">' +
       '<a class="btn btn-pri" href="' + esc(APP + '/player-signup?' + utm(camp)) + '" data-acao="solicitar-acesso" data-utm="blog|site|' + esc(String(camp).slice(0, 40)) + '">' + esc(T.solicitar) + '</a>' +
       '<a class="btn btn-gh" href="' + esc(conta) + '">' + esc(T.cta_conta) + '</a></div></section>';
@@ -59,13 +62,13 @@
     var t = p.textos[L];
     return '<p class="blog-meta"><span class="blog-tipo">' + esc(T.tipos[p.tipo]) + '</span><time datetime="' + esc(p.sai_em) + '">' + esc(data(p.sai_em)) + '</time></p>' +
       '<h1 class="dp">' + esc(t.titulo) + '</h1><div class="blog-ideia">' + paragrafos(t.ideia) + '</div>' +
-      '<figure class="card blog-figura"><img src="' + esc(img || p.imagem.url) + '" alt="' + esc(t.alt) + '"' + dimensoes(p) + ' decoding="async" /></figure>' + chamada(p.slug);
+      (imagem(p) ? '<figure class="card blog-figura"><img src="' + esc(img || imagem(p).url) + '" alt="' + esc(t.alt) + '"' + dimensoes(p) + ' decoding="async" /></figure>' : '') + chamada(p.slug);
   }
   function cartao(p) {
     var t = p.textos[L];
     var primeiro = String(t.ideia).trim().split(/\n\s*\n/)[0].split(/\s+/).join(' ');
-    return '<li><a class="card blog-card" href="' + esc(linkDoPost(p.slug)) + '"><img class="capa" src="' + esc(p.imagem.url) + '" alt="' + esc(t.alt) + '"' + dimensoes(p) +
-      ' loading="lazy" decoding="async" /><div class="corpo"><p class="blog-meta"><span class="blog-tipo">' + esc(T.tipos[p.tipo]) + '</span><time datetime="' + esc(p.sai_em) + '">' +
+    return '<li><a class="card blog-card" href="' + esc(linkDoPost(p.slug)) + '">' + (imagem(p) ? '<img class="capa" src="' + esc(imagem(p).url) + '" alt="' + esc(t.alt) + '"' + dimensoes(p) +
+      ' loading="lazy" decoding="async" />' : '') + '<div class="corpo"><p class="blog-meta"><span class="blog-tipo">' + esc(T.tipos[p.tipo]) + '</span><time datetime="' + esc(p.sai_em) + '">' +
       esc(data(p.sai_em)) + '</time></p><h2>' + esc(t.titulo) + '</h2><p class="resumo">' + esc(primeiro) + '</p><span class="ler">' + esc(T.ler) + ' →</span></div></a></li>';
   }
   function aviso(txt) { return '<p class="card blog-aviso" data-blog-aviso>' + esc(txt) + '</p>'; }
@@ -115,16 +118,15 @@
   if (!corpo) return;
 
   if (modo === 'post') {
-    var slug = raiz.getAttribute('data-slug'), versao = raiz.getAttribute('data-versao');
+    var slug = raiz.getAttribute('data-slug'), local = raiz.getAttribute('data-imagem') || '';
     ler(ROTA, function (posts) {
       var p = null;
       for (var i = 0; i < posts.length; i++) if (posts[i].slug === slug) p = posts[i];
       if (!p) { corpo.innerHTML = aviso(T.saiu); semIndice(); return; }
-      // a mesma imagem da geração fica (sem piscar); a imagem nova vem da rota
-      var img = /[?&]v=([0-9a-f]+)/.exec(p.imagem.url);
-      var atual = corpo.querySelector('.blog-figura img');
-      var local = img && img[1] === versao && atual ? atual.getAttribute('src') : null;
-      corpo.innerHTML = corpoDoPost(p, local);
+      // a mesma imagem da geração fica (sem piscar; o arquivo é <slug>-<idioma>-<versão 16>); a imagem nova vem da rota
+      var im = imagem(p), m = im ? /\/imagem\/[a-z0-9-]+\/([a-z]{2})\?v=([0-9a-f]{16})/.exec(im.url) : null;
+      var mesma = m && local && local.indexOf('-' + m[1] + '-' + m[2] + '.') > 0;
+      corpo.innerHTML = corpoDoPost(p, mesma ? '/blog/img/' + local : null);
       avisarLinks();
     }, function () { /* sem resposta: fica o post da última geração */ });
     return;

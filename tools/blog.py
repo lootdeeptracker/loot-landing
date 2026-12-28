@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # ============================================================================
-# O BLOG DA LANDING (3.10.6; founder, 25/12/2026 23h08). A versão CURTA e pública dos estudos do Espaço Mantis que o founder levou à
+# O BLOG DA LANDING (3.10.6; founder, 25/12/2026 23h08). A versão CURTA e pública dos estudos do Loot que o founder levou à
 # landing no /admin do Loot (a ideia principal, 1 gráfico estático e a chamada para o Loot), nos 4 idiomas. A versão completa fica no Loot.
 #
 # Este script GERA o HTML estático do blog (o que o Google lê) a partir da rota pública do app (GET /api/public/blog, só a versão curta):
@@ -98,22 +98,31 @@ def texto_ok(v, mn, mx):
     return isinstance(v, str) and mn <= len(v.strip()) <= mx
 
 
+IMG_URL = re.compile(r'/api/public/blog/imagem/([a-z0-9-]+)/(pt|en|es|ru)\?v=([0-9a-f]{16,64})$')
+
+
 def post_ok(p):
+    """Um post da rota (3.10.6, segunda leva: uma imagem por idioma, já com a reserva do PT resolvida pelo app; null = só texto)."""
     if not isinstance(p, dict) or not SLUG.match(str(p.get('slug', ''))) or p.get('tipo') not in ('estudo', 'dica', 'noticia', 'serie'):
-        return False
-    img = p.get('imagem') or {}
-    if not isinstance(img, dict) or not isinstance(img.get('url'), str) or not img['url'].startswith(FONTE + '/api/public/blog/imagem/' + str(p.get('slug')) + '?v='):
-        return False
-    m = re.search(r'\?v=([0-9a-f]{16,64})$', img['url'])
-    if not m:
         return False
     try:
         datetime.datetime.fromisoformat(str(p.get('sai_em', '')).replace('Z', '+00:00'))
     except ValueError:
         return False
-    tx = p.get('textos') or {}
-    return all(isinstance(tx.get(i), dict) and texto_ok(tx[i].get('titulo'), 3, 120) and texto_ok(tx[i].get('ideia'), 20, 900)
-               and texto_ok(tx[i].get('alt'), 3, 300) for i in IDIOMAS)
+    imgs, tx = p.get('imagens'), p.get('textos') or {}
+    if not isinstance(imgs, dict):
+        return False
+    for i in IDIOMAS:
+        img, t = imgs.get(i), tx.get(i)
+        if not isinstance(t, dict) or not texto_ok(t.get('titulo'), 3, 120) or not texto_ok(t.get('ideia'), 20, 900):
+            return False
+        if t.get('alt') is not None and not texto_ok(t.get('alt'), 3, 300):
+            return False
+        if img is not None:
+            m = IMG_URL.search(str(img.get('url', ''))) if isinstance(img, dict) else None
+            if not m or m.group(1) != p['slug'] or not str(img['url']).startswith(FONTE + '/api/public/blog/imagem/') or not t.get('alt'):
+                return False
+    return True
 
 
 def ler_posts(argv):
@@ -131,9 +140,17 @@ def ler_posts(argv):
     for p in bruto['posts']:
         if post_ok(p) and p['slug'] not in vistos:
             vistos.add(p['slug'])
-            posts.append({'slug': p['slug'], 'tipo': p['tipo'], 'sai_em': p['sai_em'], 'versao': re.search(r'\?v=([0-9a-f]+)$', p['imagem']['url']).group(1),
-                          'url_da_imagem': p['imagem']['url'], 'largura': p['imagem'].get('largura'), 'altura': p['imagem'].get('altura'),
-                          'textos': {i: {k: p['textos'][i][k].strip() for k in ('titulo', 'ideia', 'alt')} for i in IDIOMAS}})
+            imagens = {}
+            for i in IDIOMAS:
+                img = p['imagens'].get(i)
+                if img is None:
+                    imagens[i] = None
+                    continue
+                m = IMG_URL.search(img['url'])
+                imagens[i] = {'url': img['url'], 'dona': m.group(2), 'versao': m.group(3), 'largura': img.get('largura'), 'altura': img.get('altura')}
+            posts.append({'slug': p['slug'], 'tipo': p['tipo'], 'sai_em': p['sai_em'], 'imagens': imagens,
+                          'textos': {i: {'titulo': p['textos'][i]['titulo'].strip(), 'ideia': p['textos'][i]['ideia'].strip(),
+                                         'alt': (p['textos'][i].get('alt') or '').strip() or None} for i in IDIOMAS}})
         else:
             print(f'  ignorado (fora do contrato): {str(p.get("slug") if isinstance(p, dict) else p)[:60]}')
     posts.sort(key=lambda p: (p['sai_em'], p['slug']), reverse=True)
@@ -143,20 +160,20 @@ def ler_posts(argv):
 ASSINATURAS = {'png': b'\x89PNG\r\n\x1a\n', 'jpg': b'\xff\xd8\xff', 'webp': b'RIFF'}
 
 
-def baixar_imagem(p):
-    """O gráfico do post em /blog/img/<slug>-<versão>.<ext> (baixado uma vez; a versão muda quando a imagem muda)."""
-    nome_base = f"{p['slug']}-{p['versao'][:16]}"
+def baixar_imagem(slug, img):
+    """O gráfico em /blog/img/<slug>-<idioma da imagem>-<versão>.<ext> (baixado uma vez; a versão muda quando a imagem muda)."""
+    nome_base = f"{slug}-{img['dona']}-{img['versao'][:16]}"
     pasta = os.path.join(RAIZ, 'blog', 'img')
     os.makedirs(pasta, exist_ok=True)
     for ext in ASSINATURAS:
         if os.path.exists(os.path.join(pasta, f'{nome_base}.{ext}')):
             return f'{nome_base}.{ext}'
-    req = urllib.request.Request(p['url_da_imagem'], headers={'User-Agent': 'loot-landing-blog/1'})
+    req = urllib.request.Request(img['url'], headers={'User-Agent': 'loot-landing-blog/1'})
     with urllib.request.urlopen(req, timeout=30) as r:
         dados, tipo = r.read(), r.headers.get('Content-Type', '')
     ext = next((e for e, a in ASSINATURAS.items() if dados.startswith(a) and (e != 'webp' or dados[8:12] == b'WEBP')), None)
     if not ext or (tipo and EXT.get(tipo.split(';')[0].strip()) not in (None, ext)) or len(dados) > 5 * 1024 * 1024:
-        raise SystemExit(f"a imagem de {p['slug']} não é PNG/JPG/WebP de até 5 MB: nada mudou")
+        raise SystemExit(f"a imagem de {slug} ({img['dona']}) não é PNG/JPG/WebP de até 5 MB: nada mudou")
     nome = f'{nome_base}.{ext}'
     open(os.path.join(pasta, nome), 'wb').write(dados)
     return nome
@@ -207,7 +224,8 @@ def resumo(txt, n=155):
 
 
 def link_do_loot(slug):
-    return f'{APP}/community/mantis/{slug}?{UTM}{slug[:40]}' if slug else f'{APP}/community/mantis?{UTM}blog'
+    # a porta do app (/api/public/blog/abrir): o endereço que a landing mostra não diz o nome interno (founder 27/12: só "Loot")
+    return f'{APP}/api/public/blog/abrir/{slug}?{UTM}{slug[:40]}' if slug else f'{APP}/api/public/blog/abrir?{UTM}blog'
 
 
 def link_do_cadastro(slug):
@@ -273,7 +291,7 @@ def solicitar(l):
 
 def chamada(l, slug=None):
     """A chamada para o Loot: o Solicitar acesso (com a utm do blog; a da visita, quando houver, vale antes: loot-site.js) e o post
-    completo no Loot para quem já tem conta. Na lista (sem slug): a campanha é "blog" e o link vai ao Espaço Mantis."""
+    completo no Loot para quem já tem conta. Na lista (sem slug): a campanha é "blog" e o link vai à lista dos estudos no Loot."""
     t = TEXTOS[l]
     campanha = (slug or 'blog')[:40]
     return f'''<section class="card blog-chamada">
@@ -286,14 +304,20 @@ def chamada(l, slug=None):
         </section>'''
 
 
+def dimensoes(img):
+    return f' width="{int(img["largura"])}" height="{int(img["altura"])}"' if img and img.get('largura') and img.get('altura') else ''
+
+
 def corpo_do_post(l, p, img_src):
+    """img_src None = post só de texto naquele idioma (sem a figura)."""
     t = TEXTOS[l]
     x = p['textos'][l]
-    dim = f' width="{int(p["largura"])}" height="{int(p["altura"])}"' if p.get('largura') and p.get('altura') else ''
+    dim = dimensoes(p['imagens'][l])
+    figura = f'<figure class="card blog-figura"><img src="{E(img_src)}" alt="{E(x["alt"] or "")}"{dim} loading="eager" decoding="async" /></figure>' if img_src else ''
     return f'''<p class="blog-meta"><span class="blog-tipo">{E(t['tipos'][p['tipo']])}</span><time datetime="{E(p['sai_em'])}">{E(data_longa(l, p['sai_em']))}</time></p>
         <h1 class="dp">{E(x['titulo'])}</h1>
         <div class="blog-ideia">{paragrafos(x['ideia'])}</div>
-        <figure class="card blog-figura"><img src="{E(img_src)}" alt="{E(x['alt'])}"{dim} loading="eager" decoding="async" /></figure>
+        {figura}
         {chamada(l, p['slug'])}'''
 
 
@@ -309,7 +333,7 @@ def fim(rodape, cookies):
 def pagina_do_post(l, p, img, gerados):
     t = TEXTOS[l]
     x = p['textos'][l]
-    img_abs = f'{SITE}/blog/img/{img}'
+    img_abs = f'{SITE}/blog/img/{img}' if img else f'{SITE}/assets/og-player.png'
     nav, rodape, cookies, pular = pecas(l)
     ld = json.dumps({'@context': 'https://schema.org', '@type': 'Article', 'headline': x['titulo'], 'description': resumo(x['ideia']),
                      'image': img_abs, 'datePublished': p['sai_em'], 'inLanguage': t['html_lang'],
@@ -323,10 +347,10 @@ def pagina_do_post(l, p, img, gerados):
 
   <main id="conteudo">
     <article class="blog-post">
-      <div class="wrap" data-blog="post" data-slug="{E(p['slug'])}" data-versao="{E(p['versao'])}" data-textos="{textos_do_js(l, gerados)}">
+      <div class="wrap" data-blog="post" data-slug="{E(p['slug'])}" data-imagem="{E(img or '')}" data-textos="{textos_do_js(l, gerados)}">
         <a class="blog-voltar" href="{url_blog(l)}">← {E(t['voltar'])}</a>
         <div data-blog-corpo>
-        {corpo_do_post(l, p, '/blog/img/' + img)}
+        {corpo_do_post(l, p, '/blog/img/' + img if img else None)}
         </div>
       </div>
     </article>
@@ -338,10 +362,10 @@ def pagina_do_post(l, p, img, gerados):
 def cartao(l, p, img):
     t = TEXTOS[l]
     x = p['textos'][l]
-    dim = f' width="{int(p["largura"])}" height="{int(p["altura"])}"' if p.get('largura') and p.get('altura') else ''
     primeiro = re.split(r'\n\s*\n', x['ideia'].strip())[0]
+    capa = f'<img class="capa" src="/blog/img/{E(img)}" alt="{E(x["alt"] or "")}"{dimensoes(p["imagens"][l])} loading="lazy" decoding="async" />' if img else ''
     return f'''<li><a class="card blog-card" href="{url_blog(l)}{E(p['slug'])}.html">
-            <img class="capa" src="/blog/img/{E(img)}" alt="{E(x['alt'])}"{dim} loading="lazy" decoding="async" />
+            {capa}
             <div class="corpo">
               <p class="blog-meta"><span class="blog-tipo">{E(t['tipos'][p['tipo']])}</span><time datetime="{E(p['sai_em'])}">{E(data_longa(l, p['sai_em']))}</time></p>
               <h2>{E(x['titulo'])}</h2>
@@ -366,9 +390,10 @@ def topo(l):
 def pagina_da_lista(l, posts, imgs, gerados):
     t = TEXTOS[l]
     nav, rodape, cookies, pular = pecas(l)
-    itens = '\n          '.join(cartao(l, p, imgs[p['slug']]) for p in posts)
+    itens = '\n          '.join(cartao(l, p, imgs[p['slug']][l]) for p in posts)
     vazio = '' if posts else f'<p class="card blog-aviso" data-blog-aviso>{E(t["vazio"])}</p>'
-    og = f"{SITE}/blog/img/{imgs[posts[0]['slug']]}" if posts else f'{SITE}/assets/og-player.png'
+    capa = next((imgs[p['slug']][l] for p in posts if imgs[p['slug']][l]), None)
+    og = f'{SITE}/blog/img/{capa}' if capa else f'{SITE}/assets/og-player.png'
     return (cabeca(l, t['titulo'], t['descricao'], 'blog/index.html', og)
             + f'''  {pular}
   {nav}
@@ -433,7 +458,8 @@ def main(argv):
     if '--app' in argv:
         FONTE = argv[argv.index('--app') + 1].rstrip('/')
     posts = ler_posts(argv)
-    imgs = {p['slug']: baixar_imagem(p) for p in posts}
+    # a imagem de cada idioma (a do PT serve a quem não tem a própria: o mesmo arquivo); None = só texto
+    imgs = {p['slug']: {l: baixar_imagem(p['slug'], p['imagens'][l]) if p['imagens'][l] else None for l in IDIOMAS} for p in posts}
     gerados = [p['slug'] for p in posts]
     for l in IDIOMAS:
         pasta = os.path.join(RAIZ, 'blog') if l == 'pt' else os.path.join(RAIZ, l, 'blog')
@@ -446,17 +472,18 @@ def main(argv):
         open(os.path.join(pasta, 'index.html'), 'w', encoding='utf-8').write(pagina_da_lista(l, posts, imgs, gerados))
         open(os.path.join(pasta, 'ler.html'), 'w', encoding='utf-8').write(pagina_ler(l, gerados))
         for p in posts:
-            open(os.path.join(pasta, f"{p['slug']}.html"), 'w', encoding='utf-8').write(pagina_do_post(l, p, imgs[p['slug']], gerados))
+            open(os.path.join(pasta, f"{p['slug']}.html"), 'w', encoding='utf-8').write(pagina_do_post(l, p, imgs[p['slug']][l], gerados))
     # a imagem que nenhum post usa mais sai
     pasta_img = os.path.join(RAIZ, 'blog', 'img')
     if os.path.isdir(pasta_img):
         for nome in os.listdir(pasta_img):
-            if nome not in imgs.values():
+            if nome not in {n for por in imgs.values() for n in por.values() if n}:
                 os.remove(os.path.join(pasta_img, nome))
     # o retrato desta geração (a reserva da página quando a rota não responde; e a lista do sitemap)
     # (sem a hora da geração: rodar de novo sem mudança na rota não muda nenhum arquivo)
-    retrato = {'posts': [{'slug': p['slug'], 'tipo': p['tipo'], 'sai_em': p['sai_em'], 'versao': p['versao'],
-                          'imagem': {'url': f"/blog/img/{imgs[p['slug']]}", 'largura': p.get('largura'), 'altura': p.get('altura')},
+    retrato = {'posts': [{'slug': p['slug'], 'tipo': p['tipo'], 'sai_em': p['sai_em'],
+                          'imagens': {l: ({'url': f"/blog/img/{imgs[p['slug']][l]}", 'largura': p['imagens'][l].get('largura'), 'altura': p['imagens'][l].get('altura')}
+                                          if imgs[p['slug']][l] else None) for l in IDIOMAS},
                           'textos': p['textos']} for p in posts]}
     open(os.path.join(RAIZ, 'blog', 'posts.json'), 'w', encoding='utf-8').write(json.dumps(retrato, ensure_ascii=False, indent=1) + '\n')
     link_do_blog(bool(posts))

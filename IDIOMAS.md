@@ -29,8 +29,8 @@ Glossário dos termos: `docs/i18n-glossario.md` do repositório do app.
 
 ## O blog (3.10.6)
 
-O blog (`/blog/` nos 4 idiomas) é a versão CURTA dos posts do Espaço Mantis que você levou à landing no /admin do Loot
-(Comunidade › Espaço Mantis › abrir o post › "Blog da landing · versão curta"). O texto e o gráfico vêm do Loot. Para publicar:
+O blog (`/blog/` nos 4 idiomas) é a versão CURTA dos estudos que você levou à landing no /admin do Loot
+(Comunidade, no post: "Blog da landing · versão curta"). Na landing aparece só "Loot". O texto e o gráfico vêm do Loot. Para publicar:
 
 ```
 python3 tools/blog.py

@@ -10,7 +10,9 @@
 #   4. a rota fora do ar (500) ou fora do contrato: o script PARA e a árvore fica igual;
 #   5. nenhum post: a lista diz que os primeiros saem em breve e o link "Blog" some;
 #   6. os textos fixos do blog (TEXTOS) não dizem, em nenhum idioma, que os números vêm dos usuários do Loot nem falam em sorte
-#      (a mesma régua do banco: fn_mantis_landing_fala_da_origem e fn_mantis_tem_sorte da 20266930/20266196).
+#      (a mesma régua do banco: a da origem dos números e a da sorte, 20266930/20266196);
+#   7. só "Loot" (founder 27/12): o nome interno do espaço de estudos não aparece em nenhum arquivo gerado nem servido pela landing;
+#   8. imagem por idioma (a reserva do PT resolvida pelo app) e post só de texto (sem figura, sem capa).
 # Uso: python3 tools/teste_blog.py   (termina em TESTE_BLOG_OK)
 # ============================================================================
 import hashlib, http.server, json, os, re, shutil, struct, subprocess, sys, tempfile, threading, unicodedata, zlib
@@ -51,7 +53,7 @@ class App(http.server.BaseHTTPRequestHandler):
                 self.send_response(ESTADO['status']); self.end_headers(); return
             corpo = (ESTADO['bruto'] or json.dumps({'posts': ESTADO['posts'], 'gerado_em': '2026-12-28T00:00:00Z'})).encode()
             self.send_response(200); self.send_header('Content-Type', 'application/json'); self.end_headers(); self.wfile.write(corpo); return
-        m = re.match(r'^/api/public/blog/imagem/([a-z0-9-]+)\?v=([0-9a-f]+)$', self.path)
+        m = re.match(r'^/api/public/blog/imagem/([a-z0-9-]+)/(?:pt|en|es|ru)\?v=([0-9a-f]+)$', self.path)
         if m and m.group(2) in IMAGENS:
             self.send_response(200); self.send_header('Content-Type', 'image/png'); self.end_headers(); self.wfile.write(IMAGENS[m.group(2)]); return
         self.send_response(404); self.end_headers()
@@ -75,8 +77,11 @@ def main():
     srv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), App)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     app = f'http://127.0.0.1:{srv.server_address[1]}'
-    post = lambda slug, n, v, quando: {'slug': slug, 'tipo': 'estudo' if n == 1 else 'dica', 'sai_em': quando, 'mantis_ref': 'COMPLETO_DO_LOOT',
-                                       'imagem': {'url': f'{app}/api/public/blog/imagem/{slug}?v={v}', 'largura': 1200, 'altura': 675},
+    im = lambda slug, i, v: {'url': f'{app}/api/public/blog/imagem/{slug}/{i}?v={v}', 'largura': 1200, 'altura': 675}
+    # o post 1: a imagem do PT (en e es usam a do PT, como o app resolve) e a do russo própria; o post 2: só de texto
+    post = lambda slug, n, v, quando: {'slug': slug, 'tipo': 'estudo' if n == 1 else 'dica', 'sai_em': quando, 'ref_interna': 'COMPLETO_DO_LOOT',
+                                       'imagens': ({'pt': im(slug, 'pt', v), 'en': im(slug, 'pt', v), 'es': im(slug, 'pt', v), 'ru': im(slug, 'ru', 'fedcba9876543210fedcba9876543210')}
+                                                   if n == 1 else {'pt': None, 'en': None, 'es': None, 'ru': None}),
                                        'textos': {i: curto(i, n) for i in ['pt', 'en', 'es', 'ru']}}
     p1 = post('mil-inscricoes-nao-bastam-a1b2c3', 1, '0123456789abcdef0123456789abcdef', '2026-12-27T13:00:00.000Z')
     p2 = post('a-dica-do-bounty-d4e5f6', 2, 'fedcba9876543210fedcba9876543210', '2026-12-20T13:00:00.000Z')
@@ -99,13 +104,16 @@ def main():
             ok(f'<h1 class="dp">Post 1 em {l}</h1>' in pg and pg.count('<p>') >= 2, f'{l}: o post com o título e os 2 parágrafos da ideia')
             ok('utm_source=blog&amp;utm_medium=site&amp;utm_campaign=mil-inscricoes-nao-bastam-a1b2c3' in pg and 'data-acao="solicitar-acesso" data-utm="blog|site|mil-inscricoes-nao-bastam-a1b2c3"' in pg,
                f'{l}: a chamada para o Loot com a utm do blog (Solicitar acesso e "já tenho conta")')
-            ok('https://app.lootdeep.com/community/mantis/mil-inscricoes-nao-bastam-a1b2c3?' in pg, f'{l}: "já tenho conta" leva ao post completo no Loot')
+            ok('https://app.lootdeep.com/api/public/blog/abrir/mil-inscricoes-nao-bastam-a1b2c3?' in pg, f'{l}: "já tenho conta" leva ao post completo pela porta do app')
             ok('"@type": "Article"' in pg and 'rel="canonical"' in pg and 'hreflang="ru"' in pg, f'{l}: JSON-LD de artigo, canonical e hreflang')
-            ok('src="/blog/img/mil-inscricoes-nao-bastam-a1b2c3-0123456789abcdef.png"' in pg and 'width="1200" height="675"' in pg, f'{l}: a imagem local com o tamanho (sem pular)')
+            dona = 'ru-fedcba9876543210' if l == 'ru' else 'pt-0123456789abcdef'
+            ok(f'src="/blog/img/mil-inscricoes-nao-bastam-a1b2c3-{dona}.png"' in pg and 'width="1200" height="675"' in pg, f'{l}: a imagem do idioma ({dona[:2]}) local, com o tamanho')
+            p2 = ler(d, f'{base}/a-dica-do-bounty-d4e5f6.html')
+            ok('blog-figura' not in p2 and 'class="capa" src="/blog/img/a-dica' not in lista, f'{l}: o post só de texto sem figura e sem capa')
             ok('noindex' in ler(d, f'{base}/ler.html'), f'{l}: ler.html é noindex')
             ok(app not in pg and app not in lista, f'{l}: nada aponta para o endereço de onde a rota foi lida')
         tudo = ''.join(ler(d, os.path.join(r_, a)) for r_, _, fs in os.walk(d) for a in fs if a.endswith(('.html', '.json', '.xml')) and ('blog' in r_ or a == 'sitemap.xml'))
-        ok('COMPLETO_DO_LOOT' not in tudo, 'o que vier a mais na rota (campo da versão completa, mantis_ref) não sai em nenhuma página, no posts.json nem no sitemap')
+        ok('COMPLETO_DO_LOOT' not in tudo, 'o que vier a mais na rota (campo da versão completa, ref interna) não sai em nenhuma página, no posts.json nem no sitemap')
         sm = ler(d, 'sitemap.xml')
         ok('<loc>https://www.lootdeep.com/blog/</loc>' in sm and '<loc>https://www.lootdeep.com/ru/blog/a-dica-do-bounty-d4e5f6.html</loc>' in sm, 'o sitemap com a lista e cada post nos 4 idiomas')
         ok('<lastmod>2026-12-27</lastmod>' in sm and 'ler.html' not in sm, 'o post no sitemap com a data da landing; o ler.html fora')
@@ -113,7 +121,12 @@ def main():
         for pag in ['index.html', 'teams.html', 'ru/index.html', 'es/teams.html']:
             s = ler(d, pag)
             ok(s.count('<!-- blog:link -->') == 2, f'{pag}: o link "Blog" no menu e no rodapé')
-        ok(os.path.exists(os.path.join(d, 'blog/img/a-dica-do-bounty-d4e5f6-fedcba9876543210.png')), 'a imagem do post 2 baixada')
+        ok(sorted(os.listdir(os.path.join(d, 'blog/img'))) == ['mil-inscricoes-nao-bastam-a1b2c3-pt-0123456789abcdef.png', 'mil-inscricoes-nao-bastam-a1b2c3-ru-fedcba9876543210.png'],
+           'as imagens baixadas: a do PT uma vez (en e es usam o mesmo arquivo) e a do russo; o só de texto nenhuma')
+        proibido = 'man' + 'tis'
+        servidos = [os.path.join(r_, a) for r_, _, fs in os.walk(d) for a in fs if '.git' not in r_ and a.endswith(('.html', '.json', '.xml', '.js', '.css', '.py', '.md', '.txt'))]
+        com = [os.path.relpath(x, d) for x in servidos if proibido in open(x, encoding='utf-8', errors='ignore').read().lower()]
+        ok(not com, f'só "Loot": o nome interno não aparece em nenhum arquivo da landing {com[:5] or ""}')
         pj = json.loads(ler(d, 'blog/posts.json'))
         ok([p['slug'] for p in pj['posts']] == ['mil-inscricoes-nao-bastam-a1b2c3', 'a-dica-do-bounty-d4e5f6'], 'o posts.json com os 2, na ordem')
         antes = arvore(d)
@@ -122,7 +135,6 @@ def main():
         ESTADO['posts'] = [p1]
         r = roda()
         ok(r.returncode == 0 and not os.path.exists(os.path.join(d, 'ru/blog/a-dica-do-bounty-d4e5f6.html'))
-           and not os.path.exists(os.path.join(d, 'blog/img/a-dica-do-bounty-d4e5f6-fedcba9876543210.png'))
            and 'a-dica-do-bounty' not in ler(d, 'sitemap.xml') and 'a-dica-do-bounty' not in ler(d, 'es/blog/index.html'),
            'o post que saiu da rota: a página (4 idiomas), a imagem, o sitemap e a lista sem ele')
         antes = arvore(d)
@@ -139,7 +151,7 @@ def main():
         r = roda()
         ok(r.returncode == 0 and 'Os primeiros estudos saem em breve.' in ler(d, 'blog/index.html') and '<!-- blog:link -->' not in ler(d, 'index.html')
            and '<!-- blog:link -->' not in ler(d, 'ru/teams.html'), 'nenhum post: a lista diz "em breve" e o link "Blog" some do menu e do rodapé')
-        # 6. os textos fixos do blog: a régua do banco (fn_mantis_landing_fala_da_origem, fn_mantis_tem_sorte)
+        # 6. os textos fixos do blog: a régua do banco (a da origem dos números e a da sorte)
         sys.path.insert(0, os.path.join(d, 'tools'))
         import blog  # noqa: E402
         # a normalização do banco (fn_loot_nick_norm): minúsculas e sem acento SÓ nas letras latinas (o cirílico fica como está)
