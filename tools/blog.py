@@ -20,7 +20,7 @@
 # 🔒 O texto de cada post vem do Loot (o founder escreve no /admin; as travas do banco recusam "sorte", ferramenta de terceiro e qualquer
 #    frase dizendo que os números vêm dos usuários do Loot). Os textos fixos do blog (abaixo, em TEXTOS) são deste arquivo, nos 4 idiomas.
 # ============================================================================
-import datetime, hashlib, html, json, os, re, sys, urllib.request
+import datetime, hashlib, html, json, os, re, sys, urllib.error, urllib.request
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(RAIZ, 'tools'))
@@ -497,4 +497,8 @@ def main(argv):
 
 
 if __name__ == '__main__':
-    main(sys.argv[1:])
+    # sem o app (fora do ar, sem internet, erro 5xx): uma frase, sem traceback (revisão de 28/12: o founder roda isto no PowerShell)
+    try:
+        main(sys.argv[1:])
+    except (urllib.error.URLError, OSError, json.JSONDecodeError, UnicodeDecodeError) as e:
+        raise SystemExit(f'não deu para falar com o app ({str(getattr(e, "reason", e))[:120]}): nenhuma página mudou. Rode de novo daqui a pouco.')
