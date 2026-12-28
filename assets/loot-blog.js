@@ -23,6 +23,8 @@
   try { T = JSON.parse(raiz.getAttribute('data-textos') || '{}'); } catch (e) { return; }
   var L = T.l || 'pt';
   var SLUG = /^[a-z0-9][a-z0-9-]{2,80}$/;
+  // só "Loot" na landing, inclusive no endereço (a mesma trava do tools/blog.py; a palavra vai partida)
+  var NOME_INTERNO = new RegExp('man' + 'tis|' + 'ман' + 'тис', 'i');
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; });
@@ -40,7 +42,7 @@
   }
   // o post conferido (a mesma régua da rota e do tools/blog.py): fora dela, não se desenha
   function valido(p) {
-    if (!p || !SLUG.test(p.slug || '') || !T.tipos || !T.tipos[p.tipo] || !p.textos || !p.textos[L] || !p.imagens || typeof p.imagens !== 'object') return false;
+    if (!p || !SLUG.test(p.slug || '') || NOME_INTERNO.test(p.slug) || !T.tipos || !T.tipos[p.tipo] || !p.textos || !p.textos[L] || !p.imagens || typeof p.imagens !== 'object') return false;
     var t = p.textos[L], im = p.imagens[L];
     // a imagem do idioma (a reserva do PT o app já resolveu); null = só texto
     if (im != null && (typeof im.url !== 'string' || typeof t.alt !== 'string')) return false;

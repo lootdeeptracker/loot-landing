@@ -31,6 +31,9 @@ APP = 'https://app.lootdeep.com'          # os links da chamada (sempre o app de
 FONTE = APP                               # de onde lê a rota e a imagem (o teste troca: --app)
 IDIOMAS = ['pt', 'en', 'es', 'ru']
 SLUG = re.compile(r'^[a-z0-9][a-z0-9-]{2,80}$')
+# só "Loot" na landing, inclusive no endereço (founder 27/12; revisão de 28/12): o slug vira URL, utm_campaign e o link "Já tenho conta".
+# O app e o banco já barram; aqui é a última trava. A palavra vai partida para este arquivo não citar o nome interno.
+NOME_INTERNO = re.compile('man' + 'tis|' + 'ман' + 'тис', re.I)
 VERSAO = re.compile(r'^[0-9a-f]{16,64}$')
 EXT = {'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp'}
 UTM = 'utm_source=blog&utm_medium=site&utm_campaign='
@@ -104,6 +107,8 @@ IMG_URL = re.compile(r'/api/public/blog/imagem/([a-z0-9-]+)/(pt|en|es|ru)\?v=([0
 def post_ok(p):
     """Um post da rota (3.10.6, segunda leva: uma imagem por idioma, já com a reserva do PT resolvida pelo app; null = só texto)."""
     if not isinstance(p, dict) or not SLUG.match(str(p.get('slug', ''))) or p.get('tipo') not in ('estudo', 'dica', 'noticia', 'serie'):
+        return False
+    if NOME_INTERNO.search(str(p['slug'])):
         return False
     try:
         datetime.datetime.fromisoformat(str(p.get('sai_em', '')).replace('Z', '+00:00'))

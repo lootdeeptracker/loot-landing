@@ -147,6 +147,16 @@ def main():
         ESTADO['bruto'] = None; ESTADO['posts'] = [dict(p1, textos={'pt': curto('pt', 1)})]
         r = roda()
         ok(r.returncode == 0 and 'mil-inscricoes' not in ler(d, 'blog/index.html'), 'post sem os 4 idiomas é ignorado (a régua da rota)')
+        # revisão de 28/12 (M1): o endereço com o nome interno não vira página, URL, utm nem link (a palavra vai partida, como no gerador)
+        interno = 'o-estudo-do-' + 'man' + 'tis-a1b2c3'
+        ESTADO['posts'] = [post(interno, 2, 'fedcba9876543210fedcba9876543210', '2026-12-26T13:00:00.000Z'),
+                           post('a-dica-do-bounty-d4e5f6', 2, 'fedcba9876543210fedcba9876543210', '2026-12-20T13:00:00.000Z')]
+        r = roda()
+        ok(r.returncode == 0 and interno not in ler(d, 'blog/index.html') and not os.path.exists(os.path.join(d, f'blog/{interno}.html'))
+           and interno not in ler(d, 'sitemap.xml') and 'a-dica-do-bounty' in ler(d, 'blog/index.html'),
+           'o post com o nome interno no endereço é ignorado (nem página, nem sitemap, nem link); o resto segue')
+        js = ler(d, 'assets/loot-blog.js')
+        ok("NOME_INTERNO.test(p.slug)" in js, 'o navegador também não desenha post com o nome interno no endereço (loot-blog.js)')
         ESTADO['posts'] = []
         r = roda()
         ok(r.returncode == 0 and 'Os primeiros estudos saem em breve.' in ler(d, 'blog/index.html') and '<!-- blog:link -->' not in ler(d, 'index.html')
