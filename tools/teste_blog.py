@@ -200,6 +200,11 @@ def main():
         # 6. os textos fixos do blog: a régua do banco (a da origem dos números e a da sorte)
         sys.path.insert(0, os.path.join(d, 'tools'))
         import blog  # noqa: E402
+        # revisão de 29/12 (1): o slug e a imagem por fullmatch (o $ do re aceitava um \n no fim)
+        bom = dict(p1); ok(blog.post_ok(bom), 'controle: o post bom passa na régua')
+        ok(not blog.post_ok(dict(p1, slug=p1['slug'] + '\n')), 'o slug com \\n no fim é recusado')
+        ruim = json.loads(json.dumps(p1)); ruim['imagens']['pt']['url'] += '\n'
+        ok(not blog.post_ok(ruim), 'a URL da imagem com \\n no fim é recusada')
         # a normalização do banco (fn_loot_nick_norm): minúsculas e sem acento SÓ nas letras latinas (o cirílico fica como está)
         tira = lambda c: ''.join(x for x in unicodedata.normalize('NFD', c) if unicodedata.category(x) != 'Mn')
         norm = lambda s: ''.join(tira(c) if ord(c) < 0x250 else c for c in s.lower())

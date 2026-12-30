@@ -30,11 +30,11 @@ SITE = 'https://www.lootdeep.com'
 APP = 'https://app.lootdeep.com'          # os links da chamada (sempre o app de verdade)
 FONTE = APP                               # de onde lê a rota e a imagem (o teste troca: --app)
 IDIOMAS = ['pt', 'en', 'es', 'ru']
-SLUG = re.compile(r'^[a-z0-9][a-z0-9-]{2,80}$')
+SLUG = re.compile(r'[a-z0-9][a-z0-9-]{2,80}')   # sempre fullmatch (o $ do re aceita um \n no fim)
 # só "Loot" na landing, inclusive no endereço (founder 27/12; revisão de 28/12): o slug vira URL, utm_campaign e o link "Já tenho conta".
 # O app e o banco já barram; aqui é a última trava. A palavra vai partida para este arquivo não citar o nome interno.
 NOME_INTERNO = re.compile('man' + 'tis|' + 'ман' + 'тис', re.I)
-VERSAO = re.compile(r'^[0-9a-f]{16,64}$')
+VERSAO = re.compile(r'[0-9a-f]{16,64}')   # sempre fullmatch
 EXT = {'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp'}
 UTM = 'utm_source=blog&utm_medium=site&utm_campaign='
 FUSO_DA_DATA = datetime.timezone(datetime.timedelta(hours=-3))   # a data do HTML estático no fuso do founder; o navegador refaz no fuso de quem lê
@@ -108,12 +108,21 @@ def texto_ok(v, mn, mx):
     return isinstance(v, str) and mn <= len(v.strip()) <= mx
 
 
-IMG_URL = re.compile(r'/api/public/blog/imagem/([a-z0-9-]+)/(pt|en|es|ru)\?v=([0-9a-f]{16,64})$')
+IMG_URL = re.compile(r'/api/public/blog/imagem/([a-z0-9-]+)/(pt|en|es|ru)\?v=([0-9a-f]{16,64})')   # fullmatch no caminho?consulta
+
+
+def caminho_da_imagem(url):
+    """o caminho e a consulta da URL da imagem (o host não conta: a imagem vem sempre do app de onde a rota foi lida)"""
+    url = str(url)
+    if any(ord(c) < 33 or ord(c) == 127 for c in url):   # o urlsplit descarta \t e \n em silêncio: aqui é recusa
+        return None
+    u = urllib.parse.urlsplit(url)
+    return IMG_URL.fullmatch(f'{u.path}?{u.query}') if not u.fragment else None
 
 
 def post_ok(p):
     """Um post da rota (3.10.6, segunda leva: uma imagem por idioma, já com a reserva do PT resolvida pelo app; null = só texto)."""
-    if not isinstance(p, dict) or not SLUG.match(str(p.get('slug', ''))) or p.get('tipo') not in ('estudo', 'dica', 'noticia', 'serie'):
+    if not isinstance(p, dict) or not SLUG.fullmatch(str(p.get('slug', ''))) or p.get('tipo') not in ('estudo', 'dica', 'noticia', 'serie'):
         return False
     if NOME_INTERNO.search(str(p['slug'])):
         return False
@@ -131,10 +140,10 @@ def post_ok(p):
         if t.get('alt') is not None and not texto_ok(t.get('alt'), 3, 300):
             return False
         if img is not None:
-            m = IMG_URL.search(str(img.get('url', ''))) if isinstance(img, dict) else None
+            m = caminho_da_imagem(img.get('url', '')) if isinstance(img, dict) else None
             # só o caminho conta: a imagem é baixada SEMPRE do app de onde a rota foi lida (FONTE), qualquer que seja o host que a rota
             # escreveu (3.10.9: o endereço público do app no servidor pode não ser o mesmo que o script usa; antes o post era ignorado)
-            if not m or m.group(1) != p['slug'] or not urllib.parse.urlsplit(str(img['url'])).path.startswith('/api/public/blog/imagem/') or not t.get('alt'):
+            if not m or m.group(1) != p['slug'] or not t.get('alt'):
                 return False
     return True
 
@@ -161,7 +170,7 @@ def ler_posts(argv):
                 if img is None:
                     imagens[i] = None
                     continue
-                m = IMG_URL.search(img['url'])
+                m = caminho_da_imagem(img['url'])
                 imagens[i] = {'url': FONTE + m.group(0), 'dona': m.group(2), 'versao': m.group(3), 'largura': img.get('largura'), 'altura': img.get('altura')}
             posts.append({'slug': p['slug'], 'tipo': p['tipo'], 'sai_em': p['sai_em'], 'imagens': imagens,
                           'textos': {i: {'titulo': p['textos'][i]['titulo'].strip(), 'ideia': p['textos'][i]['ideia'].strip(),
@@ -478,14 +487,15 @@ def main(argv):
     # a imagem de cada idioma (a do PT serve a quem não tem a própria: o mesmo arquivo); None = só texto
     imgs = {p['slug']: {l: baixar_imagem(p['slug'], p['imagens'][l]) if p['imagens'][l] else None for l in IDIOMAS} for p in posts}
     gerados = [p['slug'] for p in posts]
+    sair = []
     for l in IDIOMAS:
         pasta = os.path.join(RAIZ, 'blog') if l == 'pt' else os.path.join(RAIZ, l, 'blog')
         os.makedirs(pasta, exist_ok=True)
-        # o post que saiu da rota sai daqui (só as páginas de post desta geração ficam)
+        # o post que saiu da rota sai daqui (só as páginas de post desta geração ficam); a remoção é DEPOIS do descarregar (fim do main):
+        # se algo parar antes, nada some
         for nome in os.listdir(pasta):
             if nome.endswith('.html') and nome not in ('index.html', 'ler.html') and nome[:-5] not in gerados:
-                os.remove(os.path.join(pasta, nome))
-                print(f'  saiu: /{"" if l == "pt" else l + "/"}blog/{nome}')
+                sair.append((os.path.join(pasta, nome), f'/{"" if l == "pt" else l + "/"}blog/{nome}'))
         por(os.path.join(pasta, 'index.html'), pagina_da_lista(l, posts, imgs, gerados))
         por(os.path.join(pasta, 'ler.html'), pagina_ler(l, gerados))
         for p in posts:
@@ -493,9 +503,8 @@ def main(argv):
     # a imagem que nenhum post usa mais sai
     pasta_img = os.path.join(RAIZ, 'blog', 'img')
     if os.path.isdir(pasta_img):
-        for nome in os.listdir(pasta_img):
-            if nome not in {n for por in imgs.values() for n in por.values() if n}:
-                os.remove(os.path.join(pasta_img, nome))
+        usadas = {n for pi in imgs.values() for n in pi.values() if n}
+        sair += [(os.path.join(pasta_img, nome), None) for nome in os.listdir(pasta_img) if nome not in usadas]
     # o retrato desta geração (a reserva da página quando a rota não responde; e a lista do sitemap)
     # (sem a hora da geração: rodar de novo sem mudança na rota não muda nenhum arquivo)
     retrato = {'posts': [{'slug': p['slug'], 'tipo': p['tipo'], 'sai_em': p['sai_em'],
@@ -504,7 +513,11 @@ def main(argv):
                           'textos': p['textos']} for p in posts]}
     por(os.path.join(RAIZ, 'blog', 'posts.json'), json.dumps(retrato, ensure_ascii=False, indent=1) + '\n')
     link_do_blog(bool(posts))
-    idiomas.rodar()
+    idiomas.rodar()   # o descarregar: tudo o que mudou vai ao disco
+    for arq, rotulo in sair:
+        os.remove(arq)
+        if rotulo:
+            print(f'  saiu: {rotulo}')
     print(f'blog: {len(posts)} post(s) · {", ".join(gerados) or "nenhum"}')
 
 
