@@ -20,7 +20,7 @@
 # 🔒 O texto de cada post vem do Loot (o founder escreve no /admin; as travas do banco recusam "sorte", ferramenta de terceiro e qualquer
 #    frase dizendo que os números vêm dos usuários do Loot). Os textos fixos do blog (abaixo, em TEXTOS) são deste arquivo, nos 4 idiomas.
 # ============================================================================
-import datetime, hashlib, html, json, os, re, sys, urllib.error, urllib.request
+import datetime, hashlib, html, json, os, re, sys, time, urllib.error, urllib.parse, urllib.request
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(RAIZ, 'tools'))
@@ -49,6 +49,7 @@ TEXTOS = {
         'cta_titulo': 'A versão completa está no Loot', 'cta_texto': 'Lá dentro você lê o post inteiro, com o raciocínio e as ressalvas, e leva para o seu jogo.',
         'cta_texto_lista': 'Aqui fica a versão curta. A completa, com o raciocínio e as ressalvas, está dentro do Loot.',
         'cta_conta': 'Já tenho conta: ler no Loot', 'carregando': 'Carregando…',
+        'cta_cadastro': 'Cadastre-se no Loot e veja o post completo', 'cta_cadastro_lista': 'Cadastre-se no Loot e veja os estudos completos',
         'tipos': {'estudo': 'Estudo', 'dica': 'Dica', 'noticia': 'Notícia', 'serie': 'Série'},
         'meses': ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'],
         'data': '{d} de {m} de {a}', 'intl': 'pt-BR',
@@ -62,6 +63,7 @@ TEXTOS = {
         'cta_titulo': 'The full version is in Loot', 'cta_texto': 'Inside, you read the whole post, with the reasoning and the caveats, and take it to your game.',
         'cta_texto_lista': 'This is the short version. The full one, with the reasoning and the caveats, lives inside Loot.',
         'cta_conta': 'I have an account: read in Loot', 'carregando': 'Loading…',
+        'cta_cadastro': 'Sign up for Loot and read the full post', 'cta_cadastro_lista': 'Sign up for Loot and read the full studies',
         'tipos': {'estudo': 'Study', 'dica': 'Tip', 'noticia': 'News', 'serie': 'Series'},
         'meses': ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
         'data': '{m} {d}, {a}', 'intl': 'en-US',
@@ -75,6 +77,7 @@ TEXTOS = {
         'cta_titulo': 'La versión completa está en Loot', 'cta_texto': 'Dentro lees el post entero, con el razonamiento y las salvedades, y lo llevas a tu juego.',
         'cta_texto_lista': 'Aquí está la versión corta. La completa, con el razonamiento y las salvedades, está dentro de Loot.',
         'cta_conta': 'Ya tengo cuenta: leer en Loot', 'carregando': 'Cargando…',
+        'cta_cadastro': 'Regístrate en Loot y lee el post completo', 'cta_cadastro_lista': 'Regístrate en Loot y lee los estudios completos',
         'tipos': {'estudo': 'Estudio', 'dica': 'Consejo', 'noticia': 'Noticia', 'serie': 'Serie'},
         'meses': ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'],
         'data': '{d} de {m} de {a}', 'intl': 'es-ES',
@@ -88,12 +91,16 @@ TEXTOS = {
         'cta_titulo': 'Полная версия в Loot', 'cta_texto': 'Внутри весь пост целиком, с рассуждением и оговорками, чтобы применить его в своей игре.',
         'cta_texto_lista': 'Здесь короткая версия. Полная, с рассуждением и оговорками, находится внутри Loot.',
         'cta_conta': 'У меня есть аккаунт: читать в Loot', 'carregando': 'Загрузка…',
+        'cta_cadastro': 'Зарегистрируйтесь в Loot и прочитайте пост целиком', 'cta_cadastro_lista': 'Зарегистрируйтесь в Loot и читайте исследования целиком',
         'tipos': {'estudo': 'Исследование', 'dica': 'Совет', 'noticia': 'Новость', 'serie': 'Серия'},
         'meses': ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'],
         'data': '{d} {m} {a} г.', 'intl': 'ru-RU',
     },
 }
 E = lambda s: html.escape(str(s), quote=True)
+
+
+por = idiomas.por  # a escrita adiada do idiomas.py: tudo vai ao disco no fim, só o que mudou e sempre em LF (uma régua só)
 
 
 # ── a leitura e a conferência (a mesma régua de lib/publico/blog.ts do app) ──────────────────────────────────────────────────
@@ -125,7 +132,9 @@ def post_ok(p):
             return False
         if img is not None:
             m = IMG_URL.search(str(img.get('url', ''))) if isinstance(img, dict) else None
-            if not m or m.group(1) != p['slug'] or not str(img['url']).startswith(FONTE + '/api/public/blog/imagem/') or not t.get('alt'):
+            # só o caminho conta: a imagem é baixada SEMPRE do app de onde a rota foi lida (FONTE), qualquer que seja o host que a rota
+            # escreveu (3.10.9: o endereço público do app no servidor pode não ser o mesmo que o script usa; antes o post era ignorado)
+            if not m or m.group(1) != p['slug'] or not urllib.parse.urlsplit(str(img['url'])).path.startswith('/api/public/blog/imagem/') or not t.get('alt'):
                 return False
     return True
 
@@ -134,7 +143,8 @@ def ler_posts(argv):
     if '--de' in argv:
         bruto = json.load(open(argv[argv.index('--de') + 1], encoding='utf-8'))
     else:
-        req = urllib.request.Request(FONTE + '/api/public/blog', headers={'User-Agent': 'loot-landing-blog/1', 'Accept': 'application/json'})
+        # ?t=: a CDN guarda a lista por 5 minutos e ainda serve a velha enquanto refaz; rodar o script lê a de agora (3.10.9)
+        req = urllib.request.Request(FONTE + f'/api/public/blog?t={int(time.time())}', headers={'User-Agent': 'loot-landing-blog/1', 'Accept': 'application/json'})
         with urllib.request.urlopen(req, timeout=30) as r:
             if r.status != 200:
                 raise SystemExit(f'a rota respondeu {r.status}: nada mudou')
@@ -152,7 +162,7 @@ def ler_posts(argv):
                     imagens[i] = None
                     continue
                 m = IMG_URL.search(img['url'])
-                imagens[i] = {'url': img['url'], 'dona': m.group(2), 'versao': m.group(3), 'largura': img.get('largura'), 'altura': img.get('altura')}
+                imagens[i] = {'url': FONTE + m.group(0), 'dona': m.group(2), 'versao': m.group(3), 'largura': img.get('largura'), 'altura': img.get('altura')}
             posts.append({'slug': p['slug'], 'tipo': p['tipo'], 'sai_em': p['sai_em'], 'imagens': imagens,
                           'textos': {i: {'titulo': p['textos'][i]['titulo'].strip(), 'ideia': p['textos'][i]['ideia'].strip(),
                                          'alt': (p['textos'][i].get('alt') or '').strip() or None} for i in IDIOMAS}})
@@ -194,7 +204,7 @@ def url_blog(l):
 
 
 def ler_index(l):
-    return open(os.path.join(RAIZ, 'index.html' if l == 'pt' else f'{l}/index.html'), encoding='utf-8').read()
+    return idiomas.ler_texto(os.path.join(RAIZ, 'index.html' if l == 'pt' else f'{l}/index.html'))
 
 
 def pecas(l):
@@ -233,8 +243,14 @@ def link_do_loot(slug):
     return f'{APP}/api/public/blog/abrir/{slug}?{UTM}{slug[:40]}' if slug else f'{APP}/api/public/blog/abrir?{UTM}blog'
 
 
-def link_do_cadastro(slug):
-    return f'{APP}/player-signup?{UTM}{slug[:40]}'
+def volta_do_post(slug):
+    """Depois do cadastro, o post completo no Loot: a porta do app (/api/public/blog/abrir[/slug]) leva ao post no Espaço do Loot.
+    Só caminho interno (o app confere de novo: lib/services/player/voltaDoCadastro.ts)."""
+    return f'/api/public/blog/abrir/{slug}' if slug else '/api/public/blog/abrir'
+
+
+def link_do_cadastro(campanha, slug=None):
+    return f"{APP}/player-signup?{UTM}{campanha[:40]}&volta={urllib.parse.quote(volta_do_post(slug), safe='/')}"
 
 
 def cabeca(l, titulo, descricao, pagina, og_imagem, tipo_og='website', noindex=False, extra=''):
@@ -285,25 +301,21 @@ def textos_do_js(l, gerados):
     t = TEXTOS[l]
     return E(json.dumps({'l': l, 'intl': t['intl'], 'tipos': t['tipos'], 'ler': t['ler'], 'vazio': t['vazio'], 'falhou': t['falhou'], 'saiu': t['saiu'],
                          'voltar': t['voltar'], 'cta_titulo': t['cta_titulo'], 'cta_texto': t['cta_texto'], 'cta_conta': t['cta_conta'], 'carregando': t['carregando'],
-                         'solicitar': solicitar(l), 'blog': url_blog(l), 'gerados': gerados}, ensure_ascii=False))
-
-
-def solicitar(l):
-    """O rótulo do Solicitar acesso do idioma (o mesmo do menu da landing)."""
-    m = re.search(r'data-acao="solicitar-acesso"[^>]*>([^<]+)</a>', ler_index(l))
-    return html.unescape(m.group(1)) if m else 'Loot'
+                         'cadastro': t['cta_cadastro'], 'blog': url_blog(l), 'gerados': gerados}, ensure_ascii=False))
 
 
 def chamada(l, slug=None):
-    """A chamada para o Loot: o Solicitar acesso (com a utm do blog; a da visita, quando houver, vale antes: loot-site.js) e o post
-    completo no Loot para quem já tem conta. Na lista (sem slug): a campanha é "blog" e o link vai à lista dos estudos no Loot."""
+    """A chamada para o Loot (founder 29/12): "Cadastre-se no Loot e veja o post completo" leva ao cadastro do Loot Player e, depois do
+    cadastro, direto ao post completo (data-volta; o loot-site.js a mantém quando troca a utm); "Já tenho conta" leva ao post pela porta
+    do app. A utm é a do blog (a da visita, quando houver, vale antes: loot-site.js). Na lista (sem slug): a campanha é "blog" e os dois
+    links vão à lista dos estudos no Loot."""
     t = TEXTOS[l]
     campanha = (slug or 'blog')[:40]
     return f'''<section class="card blog-chamada">
           <h2 class="dp">{E(t['cta_titulo'])}</h2>
           <p>{E(t['cta_texto'] if slug else t['cta_texto_lista'])}</p>
           <div class="botoes">
-            <a class="btn btn-pri" href="{E(link_do_cadastro(campanha))}" data-acao="solicitar-acesso" data-utm="blog|site|{E(campanha)}" onclick="window.va&amp;&amp;window.va('event',{{name:'cta_solicitar_acesso'}})">{E(solicitar(l))}</a>
+            <a class="btn btn-pri" href="{E(link_do_cadastro(campanha, slug))}" data-acao="solicitar-acesso" data-utm="blog|site|{E(campanha)}" data-volta="{E(volta_do_post(slug))}" onclick="window.va&amp;&amp;window.va('event',{{name:'cta_solicitar_acesso'}})">{E(t['cta_cadastro'] if slug else t['cta_cadastro_lista'])}</a>
             <a class="btn btn-gh" href="{E(link_do_loot(slug))}">{E(t['cta_conta'])}</a>
           </div>
         </section>'''
@@ -447,7 +459,7 @@ def link_do_blog(com_posts):
     for l in IDIOMAS:
         for pagina in ('index.html', 'teams.html'):
             arq = os.path.join(RAIZ, pagina if l == 'pt' else f'{l}/{pagina}')
-            s = open(arq, encoding='utf-8').read()
+            s = idiomas.ler_texto(arq)
             s = re.sub(r'<!-- blog:link -->[\s\S]*?<!-- /blog:link -->', '', s)
             if com_posts:
                 lk = f'<!-- blog:link --><a class="lnk" href="{url_blog(l)}">{E(TEXTOS[l]["menu_blog"])}</a><!-- /blog:link -->'
@@ -455,7 +467,7 @@ def link_do_blog(com_posts):
                 s = re.sub(r'(<div><strong>Loot Player</strong>[\s\S]*?)(</div>)', lambda m: m.group(1) + lk + m.group(2), s, count=1)
                 # no menu: o último item dos links do menu (no celular o menu de links some, como os outros)
                 s = re.sub(r'(<div class="nav-links">[\s\S]*?)(</div>)', lambda m: m.group(1) + lk + m.group(2), s, count=1)
-            open(arq, 'w', encoding='utf-8', newline='\n').write(s)
+            por(arq, s)
 
 
 def main(argv):
@@ -474,10 +486,10 @@ def main(argv):
             if nome.endswith('.html') and nome not in ('index.html', 'ler.html') and nome[:-5] not in gerados:
                 os.remove(os.path.join(pasta, nome))
                 print(f'  saiu: /{"" if l == "pt" else l + "/"}blog/{nome}')
-        open(os.path.join(pasta, 'index.html'), 'w', encoding='utf-8', newline='\n').write(pagina_da_lista(l, posts, imgs, gerados))
-        open(os.path.join(pasta, 'ler.html'), 'w', encoding='utf-8', newline='\n').write(pagina_ler(l, gerados))
+        por(os.path.join(pasta, 'index.html'), pagina_da_lista(l, posts, imgs, gerados))
+        por(os.path.join(pasta, 'ler.html'), pagina_ler(l, gerados))
         for p in posts:
-            open(os.path.join(pasta, f"{p['slug']}.html"), 'w', encoding='utf-8', newline='\n').write(pagina_do_post(l, p, imgs[p['slug']][l], gerados))
+            por(os.path.join(pasta, f"{p['slug']}.html"), pagina_do_post(l, p, imgs[p['slug']][l], gerados))
     # a imagem que nenhum post usa mais sai
     pasta_img = os.path.join(RAIZ, 'blog', 'img')
     if os.path.isdir(pasta_img):
@@ -490,7 +502,7 @@ def main(argv):
                           'imagens': {l: ({'url': f"/blog/img/{imgs[p['slug']][l]}", 'largura': p['imagens'][l].get('largura'), 'altura': p['imagens'][l].get('altura')}
                                           if imgs[p['slug']][l] else None) for l in IDIOMAS},
                           'textos': p['textos']} for p in posts]}
-    open(os.path.join(RAIZ, 'blog', 'posts.json'), 'w', encoding='utf-8', newline='\n').write(json.dumps(retrato, ensure_ascii=False, indent=1) + '\n')
+    por(os.path.join(RAIZ, 'blog', 'posts.json'), json.dumps(retrato, ensure_ascii=False, indent=1) + '\n')
     link_do_blog(bool(posts))
     idiomas.rodar()
     print(f'blog: {len(posts)} post(s) · {", ".join(gerados) or "nenhum"}')

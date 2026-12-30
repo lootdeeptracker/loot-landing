@@ -56,8 +56,10 @@
   function chamada(slug) {
     var camp = slug || 'blog';
     var conta = slug ? APP + '/api/public/blog/abrir/' + slug + '?' + utm(slug) : APP + '/api/public/blog/abrir?' + utm('blog');
+    // 3.10.9 (founder 29/12): "Cadastre-se no Loot e veja o post completo": depois do cadastro, o post completo (só caminho interno)
+    var volta = slug ? '/api/public/blog/abrir/' + slug : '/api/public/blog/abrir';
     return '<section class="card blog-chamada"><h2 class="dp">' + esc(T.cta_titulo) + '</h2><p>' + esc(T.cta_texto) + '</p><div class="botoes">' +
-      '<a class="btn btn-pri" href="' + esc(APP + '/player-signup?' + utm(camp)) + '" data-acao="solicitar-acesso" data-utm="blog|site|' + esc(String(camp).slice(0, 40)) + '">' + esc(T.solicitar) + '</a>' +
+      '<a class="btn btn-pri" href="' + esc(APP + '/player-signup?' + utm(camp) + '&volta=' + encodeURIComponent(volta)) + '" data-acao="solicitar-acesso" data-utm="blog|site|' + esc(String(camp).slice(0, 40)) + '" data-volta="' + esc(volta) + '">' + esc(T.cadastro) + '</a>' +
       '<a class="btn btn-gh" href="' + esc(conta) + '">' + esc(T.cta_conta) + '</a></div></section>';
   }
   function corpoDoPost(p, img) {

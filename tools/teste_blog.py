@@ -39,7 +39,7 @@ def curto(i, n):
             'alt': f'Gráfico do post {n} em {i}', 'corpo_md': 'COMPLETO_DO_LOOT'}
 
 
-ESTADO = {'posts': [], 'status': 200, 'bruto': None}
+ESTADO = {'posts': [], 'status': 200, 'bruto': None, 'pedidos': []}
 IMAGENS = {'0123456789abcdef0123456789abcdef': png(120, 68, (62, 187, 195)), 'fedcba9876543210fedcba9876543210': png(120, 68, (200, 200, 200))}
 
 
@@ -48,7 +48,9 @@ class App(http.server.BaseHTTPRequestHandler):
         pass
 
     def do_GET(self):
-        if self.path == '/api/public/blog':
+        caminho = self.path.split('?', 1)[0] if self.path.startswith('/api/public/blog?') else self.path
+        if caminho == '/api/public/blog':
+            ESTADO['pedidos'].append(self.path)
             if ESTADO['status'] != 200:
                 self.send_response(ESTADO['status']); self.end_headers(); return
             corpo = (ESTADO['bruto'] or json.dumps({'posts': ESTADO['posts'], 'gerado_em': '2026-12-28T00:00:00Z'})).encode()
@@ -69,6 +71,11 @@ def arvore(d):
     return h.hexdigest()
 
 
+def datas(d):
+    """o caminho e a data de modificação de cada arquivo (rodar de novo sem mudança não pode tocar em nenhum)"""
+    return {os.path.relpath(os.path.join(r, a), d): os.stat(os.path.join(r, a)).st_mtime_ns for r, _, fs in os.walk(d) for a in fs}
+
+
 def ler(d, rel):
     return open(os.path.join(d, rel), encoding='utf-8').read()
 
@@ -85,6 +92,9 @@ def main():
                                        'textos': {i: curto(i, n) for i in ['pt', 'en', 'es', 'ru']}}
     p1 = post('mil-inscricoes-nao-bastam-a1b2c3', 1, '0123456789abcdef0123456789abcdef', '2026-12-27T13:00:00.000Z')
     p2 = post('a-dica-do-bounty-d4e5f6', 2, 'fedcba9876543210fedcba9876543210', '2026-12-20T13:00:00.000Z')
+    sys.path.insert(0, os.path.join(RAIZ, 'tools'))
+    import blog as _blog  # noqa: E402  (os textos fixos: o rótulo do cadastro nos 4 idiomas)
+    blog_textos = _blog.TEXTOS
     tmp = tempfile.mkdtemp(prefix='teste_blog_')
     d = os.path.join(tmp, 'site')
     shutil.copytree(RAIZ, d, ignore=shutil.ignore_patterns('.git', '__pycache__'))
@@ -103,7 +113,14 @@ def main():
             pg = ler(d, f'{base}/mil-inscricoes-nao-bastam-a1b2c3.html')
             ok(f'<h1 class="dp">Post 1 em {l}</h1>' in pg and pg.count('<p>') >= 2, f'{l}: o post com o título e os 2 parágrafos da ideia')
             ok('utm_source=blog&amp;utm_medium=site&amp;utm_campaign=mil-inscricoes-nao-bastam-a1b2c3' in pg and 'data-acao="solicitar-acesso" data-utm="blog|site|mil-inscricoes-nao-bastam-a1b2c3"' in pg,
-               f'{l}: a chamada para o Loot com a utm do blog (Solicitar acesso e "já tenho conta")')
+               f'{l}: a chamada para o Loot com a utm do blog (o cadastro e "já tenho conta")')
+            # 3.10.9 (founder 29/12): no lugar de "Solicitar acesso", "Cadastre-se no Loot e veja o post completo", e o cadastro volta ao post
+            cad = re.search(r'<a class="btn btn-pri" href="([^"]+)"[^>]*data-volta="([^"]+)"[^>]*>([^<]+)</a>', pg)
+            ok(cad and cad.group(3) == blog_textos[l]['cta_cadastro'] and 'Solicitar acesso' not in pg,
+               f'{l}: o botão diz "{blog_textos[l]["cta_cadastro"]}" (não "Solicitar acesso")')
+            ok(cad and cad.group(1).startswith('https://app.lootdeep.com/player-signup?') and '&amp;volta=/api/public/blog/abrir/mil-inscricoes-nao-bastam-a1b2c3' in cad.group(1)
+               and cad.group(2) == '/api/public/blog/abrir/mil-inscricoes-nao-bastam-a1b2c3', f'{l}: o cadastro do Loot Player com a volta ao post completo (só caminho interno)')
+            ok('data-volta="/api/public/blog/abrir"' in lista and blog_textos[l]['cta_cadastro_lista'] in lista, f'{l}: na lista, o cadastro volta à lista dos estudos no Loot')
             ok('https://app.lootdeep.com/api/public/blog/abrir/mil-inscricoes-nao-bastam-a1b2c3?' in pg, f'{l}: "já tenho conta" leva ao post completo pela porta do app')
             ok('"@type": "Article"' in pg and 'rel="canonical"' in pg and 'hreflang="ru"' in pg, f'{l}: JSON-LD de artigo, canonical e hreflang')
             dona = 'ru-fedcba9876543210' if l == 'ru' else 'pt-0123456789abcdef'
@@ -112,6 +129,7 @@ def main():
             ok('blog-figura' not in p2 and 'class="capa" src="/blog/img/a-dica' not in lista, f'{l}: o post só de texto sem figura e sem capa')
             ok('noindex' in ler(d, f'{base}/ler.html'), f'{l}: ler.html é noindex')
             ok(app not in pg and app not in lista, f'{l}: nada aponta para o endereço de onde a rota foi lida')
+        ok(ESTADO['pedidos'] and all(re.match(r'^/api/public/blog\?t=\d+$', x) for x in ESTADO['pedidos']), 'a rota é lida sem a cópia da CDN (?t=)')
         tudo = ''.join(ler(d, os.path.join(r_, a)) for r_, _, fs in os.walk(d) for a in fs if a.endswith(('.html', '.json', '.xml')) and ('blog' in r_ or a == 'sitemap.xml'))
         ok('COMPLETO_DO_LOOT' not in tudo, 'o que vier a mais na rota (campo da versão completa, ref interna) não sai em nenhuma página, no posts.json nem no sitemap')
         sm = ler(d, 'sitemap.xml')
@@ -129,9 +147,19 @@ def main():
         ok(not com, f'só "Loot": o nome interno não aparece em nenhum arquivo da landing {com[:5] or ""}')
         pj = json.loads(ler(d, 'blog/posts.json'))
         ok([p['slug'] for p in pj['posts']] == ['mil-inscricoes-nao-bastam-a1b2c3', 'a-dica-do-bounty-d4e5f6'], 'o posts.json com os 2, na ordem')
-        antes = arvore(d)
+        antes, datas_antes = arvore(d), datas(d)
         r = roda()
         ok(r.returncode == 0 and arvore(d) == antes, 'rodar de novo não muda nada (idempotente)')
+        mexidos = sorted(k for k, v in datas(d).items() if datas_antes.get(k) != v)
+        ok(not mexidos, f'rodar de novo não regrava nenhum arquivo, nem a data (termos, privacidade, teams, index e o sitemap ficam quietos) {mexidos[:6] or ""}')
+        # a imagem com outro host na rota (o endereço público do app no servidor): o post entra e a imagem vem do app de onde a rota foi lida
+        outro = json.loads(json.dumps(p1)); outro['slug'] = 'o-host-da-imagem-a1b2c3'
+        for i_ in outro['imagens']: outro['imagens'][i_]['url'] = outro['imagens'][i_]['url'].replace(app, 'https://app.exemplo.com').replace('mil-inscricoes-nao-bastam-a1b2c3', outro['slug'])
+        ESTADO['posts'] = [p2, p1, outro]
+        r = roda()
+        ok(r.returncode == 0 and os.path.exists(os.path.join(d, 'blog/o-host-da-imagem-a1b2c3.html')) and 'app.exemplo.com' not in ler(d, 'blog/o-host-da-imagem-a1b2c3.html')
+           and any(n.startswith('o-host-da-imagem-a1b2c3-pt-') for n in os.listdir(os.path.join(d, 'blog/img'))),
+           'a imagem com outro host na rota: o post entra e a imagem é baixada do app de onde a rota foi lida')
         ESTADO['posts'] = [p1]
         r = roda()
         ok(r.returncode == 0 and not os.path.exists(os.path.join(d, 'ru/blog/a-dica-do-bounty-d4e5f6.html'))
@@ -159,7 +187,11 @@ def main():
         sem_lf = [f'{a}:{n}' for a in ['blog.py', 'idiomas.py'] for n, x in enumerate(ler(d, f'tools/{a}').splitlines(), 1)
                   if re.search(r"'w'\s*,\s*encoding", x) and "newline='\\n'" not in x]
         ok(not sem_lf, f"toda escrita de texto do gerador grava LF (newline='\\n'), também no Windows {sem_lf or ''}")
+        site = ler(d, 'assets/loot-site.js')
+        ok('comVolta(acesso[i], linkComUtmPropria(acesso[i]) || destino)' in site and "u.searchParams.set('volta', v)" in site,
+           'o loot-site.js troca a utm do botão sem perder a volta ao post (data-volta)')
         js = ler(d, 'assets/loot-blog.js')
+        ok("data-volta=\"' + esc(volta) + '\"" in js and 'T.cadastro' in js and 'T.solicitar' not in js, 'o navegador (ler.html) desenha o mesmo cadastro com a volta')
         ok("NOME_INTERNO.test(p.slug)" in js, 'o navegador também não desenha post com o nome interno no endereço (loot-blog.js)')
         ESTADO['posts'] = []
         r = roda()

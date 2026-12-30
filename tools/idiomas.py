@@ -29,6 +29,49 @@ BLOG = ['blog/index.html', 'blog/ler.html']
 LEGAIS = {'privacidade.html', 'termos.html'}
 
 
+def gravar(arq, conteudo):
+    """Grava em LF (newline='\\n', também no Windows) e SÓ quando muda: rodar de novo sem mudança na rota não toca em nenhum arquivo
+    (nem a data de modificação), e o git, o VS Code e o GitHub Desktop do founder não mostram as páginas como modificadas (3.10.9)."""
+    try:
+        with open(arq, encoding='utf-8', newline='') as f:
+            if f.read() == conteudo:
+                return False
+    except FileNotFoundError:
+        pass
+    with open(arq, 'w', encoding='utf-8', newline='\n') as f:
+        f.write(conteudo)
+    return True
+
+
+# 3.10.9: o que este script (e o tools/blog.py) muda fica em memória até o fim do rodar() e só então vai ao disco, e só o que mudou.
+# Sem isso o blog.py gravava a página crua e este script a regravava com o seletor e o hreflang: o conteúdo final ficava igual, mas
+# cada execução regravava as páginas (a data de modificação mudava e o PC do founder as mostrava como modificadas).
+PENDENTES = {}
+
+
+def existe(arq):
+    return arq in PENDENTES or os.path.exists(arq)
+
+
+def ler_texto(arq):
+    if arq in PENDENTES:
+        return PENDENTES[arq]
+    with open(arq, encoding='utf-8', newline='') as f:
+        return f.read().replace('\r\n', '\n')
+
+
+def por(arq, conteudo):
+    """a escrita adiada: vale para quem ler depois (ler_texto) e vai ao disco no descarregar()"""
+    PENDENTES[arq] = conteudo
+
+
+def descarregar():
+    """grava o que mudou (gravar: só o que mudou, em LF) e devolve quantos arquivos foram ao disco"""
+    n = sum(1 for arq, s in sorted(PENDENTES.items()) if gravar(arq, s))
+    PENDENTES.clear()
+    return n
+
+
 def caminho(lang, pagina):
     """A URL pública da página naquele idioma (o index é a pasta, também numa subpasta: blog/index.html → /blog/)."""
     base = '/' if lang == 'pt' else f'/{lang}/'
@@ -42,16 +85,16 @@ def caminho(lang, pagina):
 def posts_do_blog():
     """Os posts da última geração do blog (blog/posts.json): [(pagina, data AAAA-MM-DD da landing)]."""
     arq = os.path.join(RAIZ, 'blog', 'posts.json')
-    if not os.path.exists(arq):
+    if not existe(arq):
         return []
     import json
-    return [(f"blog/{p['slug']}.html", str(p['sai_em'])[:10]) for p in json.load(open(arq, encoding='utf-8')).get('posts', [])]
+    return [(f"blog/{p['slug']}.html", str(p['sai_em'])[:10]) for p in json.loads(ler_texto(arq)).get('posts', [])]
 
 
 def paginas():
     """Todas as páginas que a fiação cobre: as de sempre e, com o blog gerado, a lista, a do post novo e cada post."""
-    blog = [b for b in BLOG if os.path.exists(os.path.join(RAIZ, b))]
-    return PAGINAS + blog + [p for p, _ in posts_do_blog() if os.path.exists(os.path.join(RAIZ, p))]
+    blog = [b for b in BLOG if existe(os.path.join(RAIZ, b))]
+    return PAGINAS + blog + [p for p, _ in posts_do_blog() if existe(os.path.join(RAIZ, p))]
 
 
 def bloco(nome, conteudo):
@@ -151,7 +194,7 @@ def cabecalho(lang, pagina, indexavel):
 
 def processar_pagina(lang, pagina):
     arq = os.path.join(RAIZ, pagina) if lang == 'pt' else os.path.join(RAIZ, lang, pagina)
-    s = open(arq, encoding='utf-8').read()
+    s = ler_texto(arq)
     indexavel = 'noindex' not in s
     # o canonical antigo (fora do bloco) sai: quem manda é o do bloco
     if '<!-- idiomas:cabecalho -->' not in s:
@@ -172,39 +215,39 @@ def processar_pagina(lang, pagina):
         s = s.replace('"./assets/', '"/assets/')
     if lang == 'ru':
         s = s.replace("'Pathway Gothic One', sans-serif", "'Pathway Gothic One', 'Oswald', sans-serif")
-    open(arq, 'w', encoding='utf-8', newline='\n').write(s)
+    por(arq, s)
 
 
 def processar_simulador(lang):
     """O simulador de cada idioma: o mesmo motor (/sim/dc.js), as telas traduzidas da pasta do idioma."""
-    orig = open(os.path.join(RAIZ, 'sim', 'index.html'), encoding='utf-8').read()
+    orig = ler_texto(os.path.join(RAIZ, 'sim', 'index.html'))
     s = orig.replace('<html lang="pt-BR">', f'<html lang="{lang}">')
     s = s.replace("window.DC_BASE = '/sim/';", f"window.DC_BASE = '/{lang}/sim/';")
     titulo = {'en': 'Loot simulator', 'ru': 'Симулятор Loot', 'es': 'Simulador de Loot'}[lang]
     s = s.replace('<title>Simulador do Loot</title>', f'<title>{titulo}</title>')
-    open(os.path.join(RAIZ, lang, 'sim', 'index.html'), 'w', encoding='utf-8', newline='\n').write(s)
+    por(os.path.join(RAIZ, lang, 'sim', 'index.html'), s)
     if lang == 'ru':
         for nome in os.listdir(os.path.join(RAIZ, 'ru', 'sim')):
             if nome.endswith('.dc.html'):
                 p = os.path.join(RAIZ, 'ru', 'sim', nome)
-                t = open(p, encoding='utf-8').read()
+                t = ler_texto(p)
                 t = t.replace("'Pathway Gothic One', sans-serif", "'Pathway Gothic One', 'Oswald', sans-serif")
                 # 🔒 só uma vez: rodar de novo não pode empilhar outra Oswald no link das fontes (empilhou 5 até 18/11/2026)
                 if 'family=Oswald' not in t:
                     t = t.replace('family=Pathway+Gothic+One&amp;', 'family=Pathway+Gothic+One&amp;family=Oswald:wght@400&amp;')
                 t = re.sub(r'(family=Oswald:wght@400&amp;)+', r'\1', t)
-                open(p, 'w', encoding='utf-8', newline='\n').write(t)
+                por(p, t)
 
 
 def sitemap():
     urls = []
     datas_dos_posts = dict(posts_do_blog())
-    for pagina in [p for p in paginas() if 'noindex' not in open(os.path.join(RAIZ, p), encoding='utf-8').read()]:
+    for pagina in [p for p in paginas() if 'noindex' not in ler_texto(os.path.join(RAIZ, p))]:
         alternativas = ''.join(
             f'\n    <xhtml:link rel="alternate" hreflang="{l}" href="{SITE}{caminho(l, pagina)}" />' for l in IDIOMAS
         ) + f'\n    <xhtml:link rel="alternate" hreflang="x-default" href="{SITE}{caminho("pt", pagina)}" />'
         if pagina in LEGAIS:
-            versao = re.search(r'Versão de (\d{2})/(\d{2})/(\d{4})', open(os.path.join(RAIZ, pagina), encoding='utf-8').read())
+            versao = re.search(r'Versão de (\d{2})/(\d{2})/(\d{4})', ler_texto(os.path.join(RAIZ, pagina)))
             if not versao:
                 raise SystemExit(f'{pagina}: sem a linha "Versão de dd/mm/aaaa" (é dela que sai o lastmod do sitemap)')
             extra = f'\n    <lastmod>{versao.group(3)}-{versao.group(2)}-{versao.group(1)}</lastmod>\n    <changefreq>monthly</changefreq>\n    <priority>0.3</priority>'
@@ -220,7 +263,7 @@ def sitemap():
     xml = ('<?xml version="1.0" encoding="UTF-8"?>\n'
            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n'
            + '\n'.join(urls) + '\n</urlset>\n')
-    open(os.path.join(RAIZ, 'sitemap.xml'), 'w', encoding='utf-8', newline='\n').write(xml)
+    por(os.path.join(RAIZ, 'sitemap.xml'), xml)
 
 
 def rodar():
@@ -231,10 +274,11 @@ def rodar():
             processar_simulador(lang)
     # a reserva de fonte do css dos manuais vale para todos (sem a Oswald carregada, nada muda fora do russo)
     css = os.path.join(RAIZ, 'assets', 'docs.css')
-    c = open(css, encoding='utf-8').read()
+    c = ler_texto(css)
     if "'Oswald'" not in c:
-        open(css, 'w', encoding='utf-8', newline='\n').write(c.replace("'Pathway Gothic One', sans-serif", "'Pathway Gothic One', 'Oswald', sans-serif"))
+        por(css, c.replace("'Pathway Gothic One', sans-serif", "'Pathway Gothic One', 'Oswald', sans-serif"))
     sitemap()
+    return descarregar()
 
 
 if __name__ == '__main__':

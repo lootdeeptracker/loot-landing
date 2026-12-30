@@ -161,11 +161,24 @@
     } catch (e) { return null; }
   }
 
+  // 1d. a volta depois do cadastro (data-volta, o blog: 3.10.9): só o caminho do post completo pela porta do app; nada mais passa
+  //     (o app confere de novo: lib/services/player/voltaDoCadastro.ts)
+  var VOLTA = /^\/api\/public\/blog\/abrir(\/[a-z0-9][a-z0-9-]{2,80})?$/;
+  function comVolta(el, href) {
+    try {
+      var v = String(el.getAttribute('data-volta') || '');
+      if (!VOLTA.test(v)) return href;
+      var u = new URL(href);
+      u.searchParams.set('volta', v);
+      return u.toString();
+    } catch (e) { return href; }
+  }
+
   function prepararLinks() {
     try {
       var destino = linkDoCadastro();
       var acesso = document.querySelectorAll('[data-acao="solicitar-acesso"]');
-      for (var i = 0; i < acesso.length; i++) acesso[i].setAttribute('href', linkComUtmPropria(acesso[i]) || destino);
+      for (var i = 0; i < acesso.length; i++) acesso[i].setAttribute('href', comVolta(acesso[i], linkComUtmPropria(acesso[i]) || destino));
     } catch (e) {}
     levarUtmNosLinks();
   }
