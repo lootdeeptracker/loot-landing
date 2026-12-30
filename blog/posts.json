@@ -1,0 +1,53 @@
+{
+ "posts": [
+  {
+   "slug": "dez-premios-de-us-100-ou-um-de-us-1-000-f5d4bc",
+   "tipo": "dica",
+   "sai_em": "2026-12-29T22:55:57.127Z",
+   "imagens": {
+    "pt": {
+     "url": "/blog/img/dez-premios-de-us-100-ou-um-de-us-1-000-f5d4bc-pt-7e80f3711efe43a8.png",
+     "largura": 1200,
+     "altura": 675
+    },
+    "en": {
+     "url": "/blog/img/dez-premios-de-us-100-ou-um-de-us-1-000-f5d4bc-en-40493b08e07d8253.png",
+     "largura": 1200,
+     "altura": 675
+    },
+    "es": {
+     "url": "/blog/img/dez-premios-de-us-100-ou-um-de-us-1-000-f5d4bc-es-b7ccf5994e2b7ea4.png",
+     "largura": 1200,
+     "altura": 675
+    },
+    "ru": {
+     "url": "/blog/img/dez-premios-de-us-100-ou-um-de-us-1-000-f5d4bc-ru-52f16d76c78be5d3.png",
+     "largura": 1200,
+     "altura": 675
+    }
+   },
+   "textos": {
+    "pt": {
+     "titulo": "Dez prêmios de US$ 100 ou um de US$ 1.000?",
+     "ideia": "No papel, dá igual. Na mesa, não. Num estudo com quase 600 mil inscrições em 2026, um jogador regular crava um torneio de até 200 jogadores em 1,7% das inscrições, uma a cada 60. Acima de 3.000 jogadores, a cravada cai para 0,03%: uma a cada mais de 3.000.\n\nA variância não muda o quanto você ganha no longo prazo. Ela muda quanto tempo o resultado demora para aparecer. Quanto mais o dia a dia paga a banca, menos o big hit precisa tapar o buraco, e mais dele fica com você. O total pode ser o mesmo. O tempo até ele chegar, não.",
+     "alt": "Gráfico de barras: inscrições até uma cravada por tamanho de field. Uma a cada 60 em field de até 200 jogadores, uma a cada 249 de 201 a 500, uma a cada 477 de 501 a 1.000, uma a cada 1.031 de 1.001 a 3.000 e uma a cada 3.059 acima de 3.000."
+    },
+    "en": {
+     "titulo": "Ten prizes of US$ 100 or one of US$ 1.000?",
+     "ideia": "On paper, it makes no difference. At the table, it does. In a study with almost 600 thousand entries in 2026, a regular player wins a tournament of up to 200 players in 1,7% of the entries, one every 60. Above 3.000 players, the win rate drops to 0,03%: one every more than 3.000.\n\nVariance does not change how much you win in the long run. It changes how long the result takes to show up. The more the day-to-day pays the bankroll, the less the big hit has to fill the hole, and the more of it stays with you. The total can be the same. The time it takes to arrive is not.",
+     "alt": "Bar chart: entries per tournament win by field size, from 1 in 60 in fields of up to 200 players to 1 in 3,059 above 3,000."
+    },
+    "es": {
+     "titulo": "¿Diez premios de US$ 100 o uno de US$ 1.000?",
+     "ideia": "En el papel da igual. En la mesa, no. En un estudio con casi 600 mil inscripciones en 2026, un jugador regular gana un torneo de hasta 200 jugadores en 1,7% de las inscripciones, una cada 60. Por encima de 3.000 jugadores, la victoria baja a 0,03%: una cada más de 3.000.\n\nLa varianza no cambia cuánto ganas a largo plazo. Cambia cuánto tarda el resultado en aparecer. Cuanto más el día a día le paga a la banca, menos el big hit necesita tapar el agujero, y más de él se queda contigo. El total puede ser el mismo. El tiempo hasta que llega, no.",
+     "alt": "Gráfico de barras: inscripciones por cada victoria según el tamaño del field, de 1 de cada 60 en fields de hasta 200 jugadores a 1 de cada 3.059 por encima de 3.000."
+    },
+    "ru": {
+     "titulo": "Десять призов по US$ 100 или один по US$ 1.000?",
+     "ideia": "На бумаге разницы нет. За столом — есть. В исследовании с почти 600 тысячами регистраций на 2026 регулярный игрок выигрывает турнир до 200 участников в 1,7% случаев из регистраций, примерно раз в 60. Свыше 3.000 участников шанс такого выигрыша падает до 0,03%: примерно раз больше чем в 3.000.\n\nДисперсия не меняет того, сколько вы зарабатываете в долгосрочной перспективе. Она меняет то, как долго результат ждёт появления. Чем чаще ежедневная игра оплачивает банкролл, тем меньше big hit приходится закрывать дыру и тем больше его остаётся вам. Итог может быть тем же. А вот время до его прихода — нет.",
+     "alt": "Столбчатая диаграмма: сколько входов нужно на одну победу в зависимости от размера поля, от 1 из 60 в турнирах до 200 участников до 1 из 3 059 в турнирах больше 3 000."
+    }
+   }
+  }
+ ]
+}
