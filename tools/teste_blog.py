@@ -12,7 +12,12 @@
 #   6. os textos fixos do blog (TEXTOS) não dizem, em nenhum idioma, que os números vêm dos usuários do Loot nem falam em sorte
 #      (a mesma régua do banco: a da origem dos números e a da sorte, 20266930/20266196);
 #   7. só "Loot" (founder 27/12): o nome interno do espaço de estudos não aparece em nenhum arquivo gerado nem servido pela landing;
-#   8. imagem por idioma (a reserva do PT resolvida pelo app) e post só de texto (sem figura, sem capa).
+#   8. imagem por idioma (a reserva do PT resolvida pelo app) e post só de texto (sem figura, sem capa);
+#   9. (3.10.10) a trava da fiação: toda página do blog, nos 4 idiomas, tem o cabeçalho dos idiomas (idiomas:cabecalho) e o seletor
+#      leva à MESMA página no outro idioma; o sitemap tem a lista e cada post. E o mesmo com o caminho do Windows (ntpath: barra
+#      invertida na raiz e na pasta, '/' no nome da página), que é onde o founder roda (3.10.9 saiu no ar sem a fiação do blog).
+#  10. (3.10.11) o menu de toda página do blog é o da home do idioma (os itens levando às seções da home, o Blog como página atual) e
+#      o link "Blog" está na home e no Loot Teams dos 4 idiomas; nas duas gerações (Linux e Windows).
 # Uso: python3 tools/teste_blog.py   (termina em TESTE_BLOG_OK)
 # ============================================================================
 import hashlib, http.server, json, os, re, shutil, struct, subprocess, sys, tempfile, threading, unicodedata, zlib
@@ -80,6 +85,79 @@ def ler(d, rel):
     return open(os.path.join(d, rel), encoding='utf-8').read()
 
 
+# o Windows simulado (3.10.10): o blog.py roda com os.path = ntpath e a raiz em barra invertida (C:\\...\\site, como no PC do founder);
+# só o acesso ao disco desfaz a barra (o disco aqui é Linux). As chaves que o gerador monta são as do Windows, que é o que importa.
+WINDOWS = r'''
+import builtins, ntpath, os as _os, sys, types
+d, args = sys.argv[1], sys.argv[2:]
+disco = lambda p: p.replace('\\', '/') if isinstance(p, str) else p
+caminho = types.ModuleType('ntpath_sim')
+for k in dir(ntpath):
+    if not k.startswith('__'):
+        setattr(caminho, k, getattr(ntpath, k))
+caminho.exists = lambda p: _os.path.exists(disco(p))
+caminho.isdir = lambda p: _os.path.isdir(disco(p))
+caminho.isfile = lambda p: _os.path.isfile(disco(p))
+class Os:
+    path = caminho
+    sep = '\\'
+    def __getattr__(self, k):
+        f = getattr(_os, k)
+        return (lambda p, *a, **kw: f(disco(p), *a, **kw)) if callable(f) else f
+abrir = lambda p, *a, **kw: builtins.open(disco(p), *a, **kw)
+sys.path.insert(0, _os.path.join(d, 'tools'))
+import idiomas, blog
+win = d.replace('/', '\\')
+for m in (idiomas, blog):
+    m.os, m.open, m.RAIZ = Os(), abrir, win
+blog.main(args)
+'''
+
+
+def fiacao(d, posts, rotulo):
+    """a trava (3.10.10): cada página do blog nos 4 idiomas com o cabeçalho dos idiomas e o seletor para a mesma página; o sitemap com o blog"""
+    base = {'pt': '/', 'en': '/en/', 'es': '/es/', 'ru': '/ru/'}
+    sm = ler(d, 'sitemap.xml')
+    for nome in ['index.html', 'ler.html'] + [f'{x}.html' for x in posts]:
+        for l, b in base.items():
+            rel = f'{b[1:]}blog/{nome}'
+            s = ler(d, rel) if os.path.exists(os.path.join(d, rel)) else ''
+            sel = re.search(r'<!-- idiomas:seletor -->([\s\S]*?)<!-- /idiomas:seletor -->', s)
+            alvo = lambda o: f'{base[o]}blog/{"" if nome == "index.html" else nome}'
+            ok(s.count('<!-- idiomas:cabecalho -->') == 1 and '.idiomas' in s and sel and s.count('<!-- idiomas:seletor -->') == 1
+               and all(f'href="{alvo(o)}" hreflang="{o}"' in sel.group(1) for o in base),
+               f'{rotulo}{rel}: o cabeçalho dos idiomas e o seletor para a mesma página nos 4 idiomas')
+            if nome != 'ler.html':
+                ok(f'<loc>https://www.lootdeep.com{alvo(l)}</loc>' in sm, f'{rotulo}{rel}: no sitemap')
+            menu(d, l, b, s, f'{rotulo}{rel}')
+    # o link "Blog" na página principal e no Loot Teams, nos 4 idiomas (menu e rodapé)
+    for l, b in base.items():
+        for pag in ('index.html', 'teams.html'):
+            s = ler(d, f'{b[1:]}{pag}')
+            ok(s.count('<!-- blog:link -->') == 2 and s.count(f'<!-- blog:link --><a class="lnk" href="{b}blog/">') == 2,
+               f'{rotulo}{b[1:]}{pag}: o link "Blog" no menu e no rodapé, para o blog do idioma')
+
+
+def nav_de(s):
+    m = re.search(r'<nav class="nav"[\s\S]*?</nav>', s)
+    return m.group(0) if m else ''
+
+
+def menu(d, l, b, s, rotulo):
+    """(3.10.11, founder 30/12) o menu da página do blog é o da home do idioma: os mesmos itens, as âncoras levando às seções da home
+    do idioma (que existem lá), o "Blog" marcado como a página atual; o resto (Entrar, seletor, Loot Teams, Criar conta) igual"""
+    home = ler(d, f'{b[1:]}index.html')
+    nb, nh = nav_de(s), nav_de(home)
+    links = lambda n: re.findall(r'<a class="lnk" href="([^"]*)"[^>]*>([^<]*)</a>', (re.search(r'<div class="nav-links">([\s\S]*?)</div>', n) or re.match('', '')).group(0))
+    lh = [(h, t) for h, t in links(re.sub(r'<!-- blog:link -->[\s\S]*?<!-- /blog:link -->', '', nh))]
+    lb = links(nb)
+    ok(len(lh) >= 4 and all(h.startswith('#') and f'id="{h[1:]}"' in home for h, _ in lh), f'{rotulo}: (controle) a home do idioma tem as seções do menu')
+    ok(lb == [(b + h, t) for h, t in lh] + [(f'{b}blog/', lb[-1][1] if lb else '')] and f'<a class="lnk" href="{b}blog/" aria-current="page">' in nb,
+       f'{rotulo}: o menu com os itens da home ({", ".join(t for _, t in lh)}) levando a {b}#..., e o Blog como a página atual')
+    tira = lambda n: re.sub(r'<!-- idiomas:seletor -->[\s\S]*?<!-- /idiomas:seletor -->', '', re.sub(r'<div class="nav-links">[\s\S]*?</div>', '', n))
+    ok(nb and tira(nb).replace(f'href="{b}"', 'href="#topo"', 1) == tira(nh), f'{rotulo}: o resto do menu igual ao da home (logo leva à home do idioma)')
+
+
 def main():
     srv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), App)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
@@ -125,8 +203,8 @@ def main():
             ok('"@type": "Article"' in pg and 'rel="canonical"' in pg and 'hreflang="ru"' in pg, f'{l}: JSON-LD de artigo, canonical e hreflang')
             dona = 'ru-fedcba9876543210' if l == 'ru' else 'pt-0123456789abcdef'
             ok(f'src="/blog/img/mil-inscricoes-nao-bastam-a1b2c3-{dona}.png"' in pg and 'width="1200" height="675"' in pg, f'{l}: a imagem do idioma ({dona[:2]}) local, com o tamanho')
-            p2 = ler(d, f'{base}/a-dica-do-bounty-d4e5f6.html')
-            ok('blog-figura' not in p2 and 'class="capa" src="/blog/img/a-dica' not in lista, f'{l}: o post só de texto sem figura e sem capa')
+            pg2 = ler(d, f'{base}/a-dica-do-bounty-d4e5f6.html')  # (3.10.10: não sombreia mais o post p2, que as gerações seguintes mandam à rota)
+            ok('blog-figura' not in pg2 and 'class="capa" src="/blog/img/a-dica' not in lista, f'{l}: o post só de texto sem figura e sem capa')
             ok('noindex' in ler(d, f'{base}/ler.html'), f'{l}: ler.html é noindex')
             ok(app not in pg and app not in lista, f'{l}: nada aponta para o endereço de onde a rota foi lida')
         ok(ESTADO['pedidos'] and all(re.match(r'^/api/public/blog\?t=\d+$', x) for x in ESTADO['pedidos']), 'a rota é lida sem a cópia da CDN (?t=)')
@@ -145,6 +223,7 @@ def main():
         servidos = [os.path.join(r_, a) for r_, _, fs in os.walk(d) for a in fs if '.git' not in r_ and a.endswith(('.html', '.json', '.xml', '.js', '.css', '.py', '.md', '.txt'))]
         com = [os.path.relpath(x, d) for x in servidos if proibido in open(x, encoding='utf-8', errors='ignore').read().lower()]
         ok(not com, f'só "Loot": o nome interno não aparece em nenhum arquivo da landing {com[:5] or ""}')
+        fiacao(d, ['mil-inscricoes-nao-bastam-a1b2c3', 'a-dica-do-bounty-d4e5f6'], '')
         pj = json.loads(ler(d, 'blog/posts.json'))
         ok([p['slug'] for p in pj['posts']] == ['mil-inscricoes-nao-bastam-a1b2c3', 'a-dica-do-bounty-d4e5f6'], 'o posts.json com os 2, na ordem')
         antes, datas_antes = arvore(d), datas(d)
@@ -197,6 +276,25 @@ def main():
         r = roda()
         ok(r.returncode == 0 and 'Os primeiros estudos saem em breve.' in ler(d, 'blog/index.html') and '<!-- blog:link -->' not in ler(d, 'index.html')
            and '<!-- blog:link -->' not in ler(d, 'ru/teams.html'), 'nenhum post: a lista diz "em breve" e o link "Blog" some do menu e do rodapé')
+        # 9. o Windows (3.10.10): uma cópia nova, sem o blog, gerada com os caminhos do Windows; depois rodar de novo (com o blog no disco)
+        d2 = os.path.join(tmp, 'site_win')
+        shutil.copytree(RAIZ, d2, ignore=shutil.ignore_patterns('.git', '__pycache__'))
+        for a in ['blog', 'en/blog', 'es/blog', 'ru/blog']:
+            shutil.rmtree(os.path.join(d2, a), ignore_errors=True)
+        open(os.path.join(tmp, 'windows.py'), 'w', encoding='utf-8', newline='\n').write(WINDOWS)
+        roda_win = lambda: subprocess.run([sys.executable, '-I', os.path.join(tmp, 'windows.py'), d2, '--app', app], cwd=d2, capture_output=True, text=True)
+        ESTADO['posts'] = [p2, p1]
+        sm_antes = ler(d2, 'sitemap.xml')
+        r = roda_win()
+        ok(r.returncode == 0 and 'blog: 2 post(s)' in r.stdout, f'Windows: gera com 2 posts ({(r.stdout.strip() or r.stderr.strip())[-200:]})')
+        ok(not [x for x in os.listdir(d2) if '\\' in x], 'Windows: nenhum arquivo com barra invertida no nome (o disco simulado é o mesmo)')
+        fiacao(d2, ['mil-inscricoes-nao-bastam-a1b2c3', 'a-dica-do-bounty-d4e5f6'], 'Windows: ')
+        ok(ler(d2, 'sitemap.xml') != sm_antes, 'Windows: o sitemap mudou (ganhou o blog)')
+        for pag in ['index.html', 'en/index.html', 'ru/teams.html']:
+            ok(ler(d2, pag).count('<!-- blog:link -->') == 2, f'Windows: {pag} com o link "Blog" no menu e no rodapé')
+        antes = arvore(d2)
+        r = roda_win()
+        ok(r.returncode == 0 and arvore(d2) == antes, 'Windows: rodar de novo (o blog já no disco) não muda nada')
         # 6. os textos fixos do blog: a régua do banco (a da origem dos números e a da sorte)
         sys.path.insert(0, os.path.join(d, 'tools'))
         import blog  # noqa: E402

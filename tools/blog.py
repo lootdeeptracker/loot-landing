@@ -45,7 +45,7 @@ TEXTOS = {
         'descricao': 'A ideia principal dos estudos do Loot sobre torneios, amostra, seleção e banca, em poucas linhas e um gráfico. O estudo completo fica dentro do Loot.',
         'rot': 'Blog', 'h1': 'Estudos e insights', 'intro': 'A ideia principal de cada estudo, em poucas linhas e um gráfico. O estudo completo fica dentro do Loot.',
         'vazio': 'Os primeiros estudos saem em breve.', 'falhou': 'Não deu para carregar este post agora. Tente de novo em alguns minutos.',
-        'saiu': 'Este post saiu do ar.', 'ler': 'Ler', 'voltar': 'Todos os posts', 'menu_home': 'Loot Player', 'menu_blog': 'Blog',
+        'saiu': 'Este post saiu do ar.', 'ler': 'Ler', 'voltar': 'Todos os posts', 'menu_blog': 'Blog',
         'cta_titulo': 'A versão completa está no Loot', 'cta_texto': 'Lá dentro você lê o post inteiro, com o raciocínio e as ressalvas, e leva para o seu jogo.',
         'cta_texto_lista': 'Aqui fica a versão curta. A completa, com o raciocínio e as ressalvas, está dentro do Loot.',
         'cta_conta': 'Já tenho conta: ler no Loot', 'carregando': 'Carregando…',
@@ -59,7 +59,7 @@ TEXTOS = {
         'descricao': 'The main idea of Loot studies on tournaments, sample size, game selection and bankroll, in a few lines and one chart. The full study lives inside Loot.',
         'rot': 'Blog', 'h1': 'Studies and insights', 'intro': 'The main idea of each study, in a few lines and one chart. The full study lives inside Loot.',
         'vazio': 'The first studies are coming soon.', 'falhou': "This post couldn't load right now. Try again in a few minutes.",
-        'saiu': 'This post is no longer available.', 'ler': 'Read', 'voltar': 'All posts', 'menu_home': 'Loot Player', 'menu_blog': 'Blog',
+        'saiu': 'This post is no longer available.', 'ler': 'Read', 'voltar': 'All posts', 'menu_blog': 'Blog',
         'cta_titulo': 'The full version is in Loot', 'cta_texto': 'Inside, you read the whole post, with the reasoning and the caveats, and take it to your game.',
         'cta_texto_lista': 'This is the short version. The full one, with the reasoning and the caveats, lives inside Loot.',
         'cta_conta': 'I have an account: read in Loot', 'carregando': 'Loading…',
@@ -73,7 +73,7 @@ TEXTOS = {
         'descricao': 'La idea principal de los estudios de Loot sobre torneos, muestra, selección y banca, en pocas líneas y un gráfico. El estudio completo está dentro de Loot.',
         'rot': 'Blog', 'h1': 'Estudios e ideas', 'intro': 'La idea principal de cada estudio, en pocas líneas y un gráfico. El estudio completo está dentro de Loot.',
         'vazio': 'Los primeros estudios salen pronto.', 'falhou': 'No se pudo cargar este post ahora. Vuelve a intentarlo en unos minutos.',
-        'saiu': 'Este post ya no está disponible.', 'ler': 'Leer', 'voltar': 'Todos los posts', 'menu_home': 'Loot Player', 'menu_blog': 'Blog',
+        'saiu': 'Este post ya no está disponible.', 'ler': 'Leer', 'voltar': 'Todos los posts', 'menu_blog': 'Blog',
         'cta_titulo': 'La versión completa está en Loot', 'cta_texto': 'Dentro lees el post entero, con el razonamiento y las salvedades, y lo llevas a tu juego.',
         'cta_texto_lista': 'Aquí está la versión corta. La completa, con el razonamiento y las salvedades, está dentro de Loot.',
         'cta_conta': 'Ya tengo cuenta: leer en Loot', 'carregando': 'Cargando…',
@@ -87,7 +87,7 @@ TEXTOS = {
         'descricao': 'Главная мысль исследований Loot о турнирах, выборке, селекции и банкролле: несколько строк и один график. Полное исследование доступно внутри Loot.',
         'rot': 'Блог', 'h1': 'Исследования и выводы', 'intro': 'Главная мысль каждого исследования: несколько строк и один график. Полное исследование доступно внутри Loot.',
         'vazio': 'Первые исследования скоро появятся.', 'falhou': 'Сейчас не удалось загрузить этот пост. Попробуйте ещё раз через несколько минут.',
-        'saiu': 'Этот пост больше недоступен.', 'ler': 'Читать', 'voltar': 'Все посты', 'menu_home': 'Loot Player', 'menu_blog': 'Блог',
+        'saiu': 'Этот пост больше недоступен.', 'ler': 'Читать', 'voltar': 'Все посты', 'menu_blog': 'Блог',
         'cta_titulo': 'Полная версия в Loot', 'cta_texto': 'Внутри весь пост целиком, с рассуждением и оговорками, чтобы применить его в своей игре.',
         'cta_texto_lista': 'Здесь короткая версия. Полная, с рассуждением и оговорками, находится внутри Loot.',
         'cta_conta': 'У меня есть аккаунт: читать в Loot', 'carregando': 'Загрузка…',
@@ -213,17 +213,19 @@ def url_blog(l):
 
 
 def ler_index(l):
-    return idiomas.ler_texto(os.path.join(RAIZ, 'index.html' if l == 'pt' else f'{l}/index.html'))
+    return idiomas.ler_texto(idiomas.arquivo(RAIZ, 'index.html' if l == 'pt' else f'{l}/index.html'))
 
 
 def pecas(l):
     s = ler_index(l)
+    # (3.10.11, founder 30/12) o menu da home do idioma inteiro: os mesmos itens, com as âncoras levando às seções da home do
+    # idioma (/#produto, /en/#produto...), e o "Blog" no fim como a página atual (o link da home, se já houver, sai antes)
     nav = re.search(r'<nav class="nav"[\s\S]*?</nav>', s).group(0)
-    nav = nav.replace('href="#topo"', f'href="{home(l)}"')
+    nav = re.sub(r'<!-- blog:link -->[\s\S]*?<!-- /blog:link -->', '', nav)
+    nav = nav.replace('href="#topo"', f'href="{home(l)}"').replace('href="#', f'href="{home(l)}#')
     t = TEXTOS[l]
-    nav = re.sub(r'<div class="nav-links">[\s\S]*?</div>',
-                 f'<div class="nav-links"><a class="lnk" href="{home(l)}">{E(t["menu_home"])}</a><a class="lnk" href="{url_blog(l)}" aria-current="page">{E(t["menu_blog"])}</a></div>',
-                 nav, count=1)
+    atual = f'<a class="lnk" href="{url_blog(l)}" aria-current="page">{E(t["menu_blog"])}</a>'
+    nav = re.sub(r'(<div class="nav-links">[\s\S]*?)(</div>)', lambda m: m.group(1) + atual + m.group(2), nav, count=1)
     rodape = re.search(r'<footer>[\s\S]*?</footer>', s).group(0)
     rodape = re.sub(r'href="#', f'href="{home(l)}#', rodape)
     rodape = re.sub(r'<!-- blog:link -->[\s\S]*?<!-- /blog:link -->', '', rodape)
@@ -467,7 +469,7 @@ def pagina_ler(l, gerados):
 def link_do_blog(com_posts):
     for l in IDIOMAS:
         for pagina in ('index.html', 'teams.html'):
-            arq = os.path.join(RAIZ, pagina if l == 'pt' else f'{l}/{pagina}')
+            arq = idiomas.arquivo(RAIZ, pagina if l == 'pt' else f'{l}/{pagina}')
             s = idiomas.ler_texto(arq)
             s = re.sub(r'<!-- blog:link -->[\s\S]*?<!-- /blog:link -->', '', s)
             if com_posts:
@@ -511,7 +513,7 @@ def main(argv):
                           'imagens': {l: ({'url': f"/blog/img/{imgs[p['slug']][l]}", 'largura': p['imagens'][l].get('largura'), 'altura': p['imagens'][l].get('altura')}
                                           if imgs[p['slug']][l] else None) for l in IDIOMAS},
                           'textos': p['textos']} for p in posts]}
-    por(os.path.join(RAIZ, 'blog', 'posts.json'), json.dumps(retrato, ensure_ascii=False, indent=1) + '\n')
+    por(idiomas.arquivo(RAIZ, 'blog', 'posts.json'), json.dumps(retrato, ensure_ascii=False, indent=1) + '\n')
     link_do_blog(bool(posts))
     idiomas.rodar()   # o descarregar: tudo o que mudou vai ao disco
     for arq, rotulo in sair:

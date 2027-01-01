@@ -46,14 +46,25 @@ def gravar(arq, conteudo):
 # 3.10.9: o que este script (e o tools/blog.py) muda fica em memória até o fim do rodar() e só então vai ao disco, e só o que mudou.
 # Sem isso o blog.py gravava a página crua e este script a regravava com o seletor e o hreflang: o conteúdo final ficava igual, mas
 # cada execução regravava as páginas (a data de modificação mudava e o PC do founder as mostrava como modificadas).
+# 🔒 3.10.10: a chave é o caminho NORMALIZADO (os.path.normpath). No Windows, os.path.join(pasta, 'index.html') dá
+# C:\...\blog\index.html e os.path.join(RAIZ, 'blog/index.html') dá C:\...\blog/index.html: o mesmo arquivo, chaves diferentes.
+# Sem isto, no PC do founder (3.10.9) as páginas do blog que o blog.py pôs aqui não eram achadas (nem seletor, nem cabeçalho, nem
+# sitemap). No Linux as duas chaves são iguais, por isso a bancada passava. Toda chave entra e é lida por arquivo().
 PENDENTES = {}
 
 
+def arquivo(*partes):
+    """o caminho de um arquivo do site, sempre normalizado (a mesma chave no Windows e no Linux, com '/' ou sem)"""
+    return os.path.normpath(os.path.join(*partes))
+
+
 def existe(arq):
+    arq = arquivo(arq)
     return arq in PENDENTES or os.path.exists(arq)
 
 
 def ler_texto(arq):
+    arq = arquivo(arq)
     if arq in PENDENTES:
         return PENDENTES[arq]
     with open(arq, encoding='utf-8', newline='') as f:
@@ -61,8 +72,8 @@ def ler_texto(arq):
 
 
 def por(arq, conteudo):
-    """a escrita adiada: vale para quem ler depois (ler_texto) e vai ao disco no descarregar()"""
-    PENDENTES[arq] = conteudo
+    """a escrita adiada: vale para quem ler depois (ler_texto) e vai ao disco no descarregar() (gravar com a mesma chave normalizada)"""
+    PENDENTES[arquivo(arq)] = conteudo
 
 
 def descarregar():
@@ -84,7 +95,7 @@ def caminho(lang, pagina):
 
 def posts_do_blog():
     """Os posts da última geração do blog (blog/posts.json): [(pagina, data AAAA-MM-DD da landing)]."""
-    arq = os.path.join(RAIZ, 'blog', 'posts.json')
+    arq = arquivo(RAIZ, 'blog', 'posts.json')
     if not existe(arq):
         return []
     import json
@@ -93,8 +104,8 @@ def posts_do_blog():
 
 def paginas():
     """Todas as páginas que a fiação cobre: as de sempre e, com o blog gerado, a lista, a do post novo e cada post."""
-    blog = [b for b in BLOG if existe(os.path.join(RAIZ, b))]
-    return PAGINAS + blog + [p for p, _ in posts_do_blog() if existe(os.path.join(RAIZ, p))]
+    blog = [b for b in BLOG if existe(arquivo(RAIZ, b))]
+    return PAGINAS + blog + [p for p, _ in posts_do_blog() if existe(arquivo(RAIZ, p))]
 
 
 def bloco(nome, conteudo):
@@ -193,7 +204,7 @@ def cabecalho(lang, pagina, indexavel):
 
 
 def processar_pagina(lang, pagina):
-    arq = os.path.join(RAIZ, pagina) if lang == 'pt' else os.path.join(RAIZ, lang, pagina)
+    arq = arquivo(RAIZ, pagina) if lang == 'pt' else arquivo(RAIZ, lang, pagina)
     s = ler_texto(arq)
     indexavel = 'noindex' not in s
     # o canonical antigo (fora do bloco) sai: quem manda é o do bloco
@@ -220,16 +231,16 @@ def processar_pagina(lang, pagina):
 
 def processar_simulador(lang):
     """O simulador de cada idioma: o mesmo motor (/sim/dc.js), as telas traduzidas da pasta do idioma."""
-    orig = ler_texto(os.path.join(RAIZ, 'sim', 'index.html'))
+    orig = ler_texto(arquivo(RAIZ, 'sim', 'index.html'))
     s = orig.replace('<html lang="pt-BR">', f'<html lang="{lang}">')
     s = s.replace("window.DC_BASE = '/sim/';", f"window.DC_BASE = '/{lang}/sim/';")
     titulo = {'en': 'Loot simulator', 'ru': 'Симулятор Loot', 'es': 'Simulador de Loot'}[lang]
     s = s.replace('<title>Simulador do Loot</title>', f'<title>{titulo}</title>')
-    por(os.path.join(RAIZ, lang, 'sim', 'index.html'), s)
+    por(arquivo(RAIZ, lang, 'sim', 'index.html'), s)
     if lang == 'ru':
         for nome in os.listdir(os.path.join(RAIZ, 'ru', 'sim')):
             if nome.endswith('.dc.html'):
-                p = os.path.join(RAIZ, 'ru', 'sim', nome)
+                p = arquivo(RAIZ, 'ru', 'sim', nome)
                 t = ler_texto(p)
                 t = t.replace("'Pathway Gothic One', sans-serif", "'Pathway Gothic One', 'Oswald', sans-serif")
                 # 🔒 só uma vez: rodar de novo não pode empilhar outra Oswald no link das fontes (empilhou 5 até 18/11/2026)
@@ -242,12 +253,12 @@ def processar_simulador(lang):
 def sitemap():
     urls = []
     datas_dos_posts = dict(posts_do_blog())
-    for pagina in [p for p in paginas() if 'noindex' not in ler_texto(os.path.join(RAIZ, p))]:
+    for pagina in [p for p in paginas() if 'noindex' not in ler_texto(arquivo(RAIZ, p))]:
         alternativas = ''.join(
             f'\n    <xhtml:link rel="alternate" hreflang="{l}" href="{SITE}{caminho(l, pagina)}" />' for l in IDIOMAS
         ) + f'\n    <xhtml:link rel="alternate" hreflang="x-default" href="{SITE}{caminho("pt", pagina)}" />'
         if pagina in LEGAIS:
-            versao = re.search(r'Versão de (\d{2})/(\d{2})/(\d{4})', ler_texto(os.path.join(RAIZ, pagina)))
+            versao = re.search(r'Versão de (\d{2})/(\d{2})/(\d{4})', ler_texto(arquivo(RAIZ, pagina)))
             if not versao:
                 raise SystemExit(f'{pagina}: sem a linha "Versão de dd/mm/aaaa" (é dela que sai o lastmod do sitemap)')
             extra = f'\n    <lastmod>{versao.group(3)}-{versao.group(2)}-{versao.group(1)}</lastmod>\n    <changefreq>monthly</changefreq>\n    <priority>0.3</priority>'
@@ -263,7 +274,7 @@ def sitemap():
     xml = ('<?xml version="1.0" encoding="UTF-8"?>\n'
            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n'
            + '\n'.join(urls) + '\n</urlset>\n')
-    por(os.path.join(RAIZ, 'sitemap.xml'), xml)
+    por(arquivo(RAIZ, 'sitemap.xml'), xml)
 
 
 def rodar():
@@ -273,7 +284,7 @@ def rodar():
         if lang != 'pt':
             processar_simulador(lang)
     # a reserva de fonte do css dos manuais vale para todos (sem a Oswald carregada, nada muda fora do russo)
-    css = os.path.join(RAIZ, 'assets', 'docs.css')
+    css = arquivo(RAIZ, 'assets', 'docs.css')
     c = ler_texto(css)
     if "'Oswald'" not in c:
         por(css, c.replace("'Pathway Gothic One', sans-serif", "'Pathway Gothic One', 'Oswald', sans-serif"))
