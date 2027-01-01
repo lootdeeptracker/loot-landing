@@ -18,6 +18,9 @@
 #      invertida na raiz e na pasta, '/' no nome da página), que é onde o founder roda (3.10.9 saiu no ar sem a fiação do blog).
 #  10. (3.10.11) o menu de toda página do blog é o da home do idioma (os itens levando às seções da home, o Blog como página atual) e
 #      o link "Blog" está na home e no Loot Teams dos 4 idiomas; nas duas gerações (Linux e Windows).
+#  11. (3.10.12, founder 01/01/2027) o rodapé: no Contato, o Instagram e o Discord da comunidade, cada um com o ícone (SVG com aria-hidden),
+#      em nova aba, com o texto do idioma; em toda página do blog, na home e no Loot Teams, e nas páginas fixas (guias, manuais, privacidade,
+#      termos) dos 4 idiomas; o Discord no sameAs do JSON-LD. A home sem o Discord no rodapé: o blog.py PARA e a árvore fica igual.
 # Uso: python3 tools/teste_blog.py   (termina em TESTE_BLOG_OK)
 # ============================================================================
 import hashlib, http.server, json, os, re, shutil, struct, subprocess, sys, tempfile, threading, unicodedata, zlib
@@ -130,12 +133,29 @@ def fiacao(d, posts, rotulo):
             if nome != 'ler.html':
                 ok(f'<loc>https://www.lootdeep.com{alvo(l)}</loc>' in sm, f'{rotulo}{rel}: no sitemap')
             menu(d, l, b, s, f'{rotulo}{rel}')
+            rodape(s, l, f'{rotulo}{rel}')
     # o link "Blog" na página principal e no Loot Teams, nos 4 idiomas (menu e rodapé)
     for l, b in base.items():
         for pag in ('index.html', 'teams.html'):
             s = ler(d, f'{b[1:]}{pag}')
             ok(s.count('<!-- blog:link -->') == 2 and s.count(f'<!-- blog:link --><a class="lnk" href="{b}blog/">') == 2,
                f'{rotulo}{b[1:]}{pag}: o link "Blog" no menu e no rodapé, para o blog do idioma')
+            rodape(s, l, f'{rotulo}{b[1:]}{pag}')
+            ok(f'"sameAs": ["{INSTAGRAM}", "{DISCORD}"]' in s, f'{rotulo}{b[1:]}{pag}: o Instagram e o Discord no sameAs do JSON-LD')
+
+
+INSTAGRAM, DISCORD = 'https://www.instagram.com/loot.deep/', 'https://discord.gg/5tpqQ5s8gQ'
+COMUNIDADE = {'pt': 'Comunidade no Discord', 'en': 'Discord community', 'es': 'Comunidad en Discord', 'ru': 'Сообщество в Discord'}
+
+
+def rodape(s, l, rotulo):
+    """(3.10.12) no rodapé, o Instagram e o Discord com o ícone (SVG aria-hidden), em nova aba, e o texto do idioma"""
+    m = re.search(r'<footer>[\s\S]*?</footer>', s)
+    f = m.group(0) if m else ''
+    link = lambda url, txt: re.search(r'<a (class="lnk" )?href="' + re.escape(url) + r'" target="_blank" rel="noopener"[^>]*><svg [^>]*aria-hidden="true"[^>]*>[\s\S]*?</svg>'
+                                      + re.escape(txt) + '</a>', f)
+    ok(f.count(INSTAGRAM) == 1 and f.count(DISCORD) == 1 and link(INSTAGRAM, '@loot.deep') and link(DISCORD, COMUNIDADE[l]),
+       f'{rotulo}: o rodapé com o Instagram e o Discord ("{COMUNIDADE[l]}"), cada um com o ícone, em nova aba')
 
 
 def nav_de(s):
@@ -251,7 +271,18 @@ def main():
         ESTADO['status'] = 200; ESTADO['bruto'] = '{"erro": true}'
         r = roda()
         ok(r.returncode != 0 and arvore(d) == antes, 'a rota fora do contrato: o script para e a árvore fica igual')
-        ESTADO['bruto'] = None; ESTADO['posts'] = [dict(p1, textos={'pt': curto('pt', 1)})]
+        # 11. (3.10.12) a home do idioma sem o Discord no rodapé: o script para antes de mexer em qualquer arquivo
+        ESTADO['bruto'] = None
+        en_home = ler(d, 'en/index.html')
+        open(os.path.join(d, 'en/index.html'), 'w', encoding='utf-8', newline='\n').write(re.sub(r'<a class="lnk" href="' + re.escape(DISCORD) + r'"[\s\S]*?</a>', '', en_home, count=1))
+        antes_sem = arvore(d)
+        r = roda()
+        ok(r.returncode != 0 and 'rodapé' in r.stderr and arvore(d) == antes_sem, 'a home sem o Discord no rodapé: o script para e a árvore fica igual')
+        open(os.path.join(d, 'en/index.html'), 'w', encoding='utf-8', newline='\n').write(en_home)
+        for l, b in [('pt', ''), ('en', 'en/'), ('es', 'es/'), ('ru', 'ru/')]:
+            for pag in ('guias', 'manual-jogador', 'manual-coach', 'manual-eqty', 'privacidade', 'termos'):
+                rodape(ler(d, f'{b}{pag}.html'), l, f'{b}{pag}.html')
+        ESTADO['posts'] = [dict(p1, textos={'pt': curto('pt', 1)})]
         r = roda()
         ok(r.returncode == 0 and 'mil-inscricoes' not in ler(d, 'blog/index.html'), 'post sem os 4 idiomas é ignorado (a régua da rota)')
         # revisão de 28/12 (M1): o endereço com o nome interno não vira página, URL, utm nem link (a palavra vai partida, como no gerador)

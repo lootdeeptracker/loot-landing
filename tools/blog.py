@@ -37,6 +37,9 @@ NOME_INTERNO = re.compile('man' + 'tis|' + 'ман' + 'тис', re.I)
 VERSAO = re.compile(r'[0-9a-f]{16,64}')   # sempre fullmatch
 EXT = {'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp'}
 UTM = 'utm_source=blog&utm_medium=site&utm_campaign='
+# (3.10.12, founder 01/01/2027) o rodapé do blog é o da home do idioma: no Contato, o Instagram e o Discord da comunidade, cada um com o ícone
+INSTAGRAM = 'https://www.instagram.com/loot.deep/'
+DISCORD = 'https://discord.gg/5tpqQ5s8gQ'
 FUSO_DA_DATA = datetime.timezone(datetime.timedelta(hours=-3))   # a data do HTML estático no fuso do founder; o navegador refaz no fuso de quem lê
 
 TEXTOS = {
@@ -229,6 +232,10 @@ def pecas(l):
     rodape = re.search(r'<footer>[\s\S]*?</footer>', s).group(0)
     rodape = re.sub(r'href="#', f'href="{home(l)}#', rodape)
     rodape = re.sub(r'<!-- blog:link -->[\s\S]*?<!-- /blog:link -->', '', rodape)
+    # 🔒 (3.10.12) o rodapé sem o Instagram ou o Discord (com o ícone) não vai ao blog: o main confere antes de mexer em qualquer arquivo
+    for url in (INSTAGRAM, DISCORD):
+        if not re.search(r'<a class="lnk" href="' + re.escape(url) + r'" target="_blank" rel="noopener"[^>]*><svg [^>]*aria-hidden="true"', rodape):
+            raise SystemExit(f'o rodapé do {"index.html" if l == "pt" else l + "/index.html"} está sem o link {url} com o ícone: nada mudou')
     cookies = re.search(r'<div id="cookies"[\s\S]*?</div>\s*</div>', s).group(0)
     pular = re.search(r'<a class="pular"[^>]*>[^<]*</a>', s).group(0)
     return nav, rodape, cookies, pular
@@ -485,6 +492,8 @@ def main(argv):
     global FONTE
     if '--app' in argv:
         FONTE = argv[argv.index('--app') + 1].rstrip('/')
+    for l in IDIOMAS:
+        pecas(l)   # as travas das peças (o rodapé com o Instagram e o Discord) antes de qualquer arquivo mudar
     posts = ler_posts(argv)
     # a imagem de cada idioma (a do PT serve a quem não tem a própria: o mesmo arquivo); None = só texto
     imgs = {p['slug']: {l: baixar_imagem(p['slug'], p['imagens'][l]) if p['imagens'][l] else None for l in IDIOMAS} for p in posts}
