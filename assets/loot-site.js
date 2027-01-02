@@ -6,7 +6,10 @@
  *      saber de onde a pessoa veio (25/12/2026: abrir o Loot Teams ou trocar o idioma perdia a utm, e o pedido chegava sem origem);
  *      O link com utm própria (data-utm, o Solicitar acesso do blog) leva a dele quando a visita não trouxe nenhuma (3.10.6);
  *   2. manda ao tracker do Loot (aba "Landing" do /admin) os eventos da visita: sem cookie, sem localStorage, sem identificador; a
- *      visita da página aberta por DENTRO do site vai sem a utm (a chegada pela campanha conta uma vez);
+ *      visita da página aberta por DENTRO do site vai sem a utm (a chegada pela campanha conta uma vez). 3.10.16 (founder 29/12: o
+ *      que só o Vercel Analytics media vem também para o tracker): engajado (15 s com a aba à vista ou 50% rolados), o tempo na página
+ *      (os segundos com a aba à vista, mandados quando ela some ou fecha), o clique em Entrar, a aba do tour do Player e a tela do
+ *      simulador do Loot Teams (uma vez por aba ou tela em cada página);
  *   3. tira utm/fbclid da barra de endereço depois de lidos;
  *   4. o aviso de cookies e o Meta Pixel: o fbevents.js da Meta só carrega DEPOIS do aceite. A escolha fica no localStorage
  *      ('loot_cookies' = 'sim' | 'nao'), o único dado de consentimento que o site guarda. Recusar = nada da Meta carrega.
@@ -27,20 +30,35 @@
       utmSource: 'utm_source',
       utmMedium: 'utm_medium',
       utmCampaign: 'utm_campaign',
-      evento: 'evento'
+      evento: 'evento',
+      // 3.10.16: a aba do tour ou a tela do simulador (texto curto, [a-z0-9_-]) e os segundos à vista do tempo_na_pagina
+      detalhe: 'detalhe',
+      segundos: 'segundos'
     },
     eventos: {
       visita: 'visita',
       solicitarAcesso: 'clique_solicitar_acesso',
       lootTeams: 'clique_loot_teams',
       rolagem50: 'rolagem_50',
-      rolagem90: 'rolagem_90'
-    }
+      rolagem90: 'rolagem_90',
+      // 3.10.16
+      engajado: 'engajado',
+      tempoNaPagina: 'tempo_na_pagina',
+      entrar: 'clique_entrar',
+      tourPlayer: 'tour_player',
+      visaoProduto: 'visao_produto'
+    },
+    // engajado: este tempo com a aba à vista (ou a rolagem de 50%)
+    engajadoMs: 15000,
+    // o teto dos segundos de um envio do tempo na página (uma aba esquecida aberta não vira horas)
+    tetoDeSegundos: 1800
   };
   // os endereços do PRÓPRIO site (com e sem www): link para eles leva a utm; visita que veio deles não é chegada nova
   var PROPRIO_SITE = ['www.lootdeep.com', 'lootdeep.com'];
   // o cadastro do Loot Player no app (com a porta limitada, a mesma página vira o pedido de acesso)
   var CADASTRO_DO_PLAYER = 'https://app.lootdeep.com/player-signup';
+  // o Entrar (login do app): o clique vai ao tracker (3.10.16)
+  var ENTRAR = /^https:\/\/app\.lootdeep\.com\/login(?:[?#]|$)/;
   // o Meta Pixel (anúncios do Instagram e do Facebook): só com o aceite no aviso de cookies
   var META = {
     pixel: '1348033667338222',
@@ -73,8 +91,10 @@
     return l === 'en' || l === 'es' || l === 'ru' ? l : 'pt';
   }
 
+  // o ler.html do blog (/blog/ler.html?p=<slug>, /en/blog/ler.html...) leva a busca junto: o app reconhece o post pelo ?p= (3.10.16)
   function pagina() {
-    return window.location.pathname || '/';
+    var p = window.location.pathname || '/';
+    return /^\/(?:(?:en|es|ru)\/)?blog\/ler(?:\.html)?$/.test(p) ? p + (window.location.search || '') : p;
   }
 
   // só a origem (esquema e domínio) do site anterior: o caminho e a busca de lá nunca saem do navegador
@@ -96,7 +116,13 @@
     try { return !!document.referrer && doProprioSite(new URL(document.referrer)); } catch (e) { return false; }
   }
 
-  function enviar(evento) {
+  // o detalhe do evento: só [a-z0-9_-], até 40
+  function detalheLimpo(v) {
+    v = String(v == null ? '' : v).toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
+    return v || null;
+  }
+
+  function enviar(evento, extra) {
     if (privado) return;
     try {
       var c = CONTRATO.campos, dados = {};
@@ -110,6 +136,8 @@
       dados[c.utmMedium] = semUtm ? null : utm.medium;
       dados[c.utmCampaign] = semUtm ? null : utm.campaign;
       dados[c.evento] = evento;
+      if (extra && extra.detalhe) dados[c.detalhe] = extra.detalhe;
+      if (extra && typeof extra.segundos === 'number') dados[c.segundos] = extra.segundos;
       var corpo = JSON.stringify(dados);
       if (corpo.length > CONTRATO.tetoDoCorpo) return;
       var foi = false;
@@ -228,6 +256,59 @@
     } catch (e) {}
   }, true);
 
+  // 2b. (3.10.16) o Entrar, a aba do tour do Player (uma vez por aba) e a tela do simulador do Loot Teams (uma vez por tela)
+  var detalhesFeitos = {};
+  function umaVezPorDetalhe(evento, detalhe) {
+    detalhe = detalheLimpo(detalhe);
+    if (!detalhe || detalhesFeitos[evento + ':' + detalhe]) return;
+    detalhesFeitos[evento + ':' + detalhe] = true;
+    enviar(evento, { detalhe: detalhe });
+  }
+
+  document.addEventListener('click', function (ev) {
+    try {
+      var a = ev.target && ev.target.closest ? ev.target.closest('a[href]') : null;
+      if (a && ENTRAR.test(a.href)) { enviar(CONTRATO.eventos.entrar); return; }
+      var aba = ev.target && ev.target.closest ? ev.target.closest('[data-tour] [role="tab"]') : null;
+      if (aba && aba.id) umaVezPorDetalhe(CONTRATO.eventos.tourPlayer, aba.id.replace(/^aba-/, ''));
+    } catch (e) {}
+  }, true);
+
+  window.addEventListener('message', function (ev) {
+    try {
+      var sim = document.getElementById('simulador');
+      if (!sim || ev.source !== sim.contentWindow || !ev.data || ev.data.lootSim !== 'tela') return;
+      umaVezPorDetalhe(CONTRATO.eventos.visaoProduto, ev.data.valor);
+    } catch (e) {}
+  });
+
+  // 2c. (3.10.16) engajado e o tempo na página: só o tempo com a aba à vista conta; cada vez que a aba some ou a página fecha, vão os
+  //     segundos desde o último envio (sendBeacon: chega mesmo fechando). O app soma os envios da página.
+  // vistoMs: o tempo à vista ainda não mandado; totalMs: o da página inteira (a régua do engajado)
+  var vistoMs = 0, totalMs = 0, desde = document.visibilityState === 'hidden' ? null : Date.now(), relogio = null;
+  function agoraVisto() { return totalMs + (desde === null ? 0 : Date.now() - desde); }
+  function engajou() { umaVez(CONTRATO.eventos.engajado); }
+  function armarEngajado() {
+    if (feitos[CONTRATO.eventos.engajado] || desde === null) return;
+    clearTimeout(relogio);
+    relogio = setTimeout(engajou, Math.max(0, CONTRATO.engajadoMs - agoraVisto()));
+  }
+  function mandarTempo() {
+    try {
+      if (desde !== null) { var d = Date.now() - desde; vistoMs += d; totalMs += d; desde = null; }
+      clearTimeout(relogio);
+      var s = Math.min(CONTRATO.tetoDeSegundos, Math.floor(vistoMs / 1000));
+      if (s < 1) return;
+      vistoMs -= s * 1000;
+      enviar(CONTRATO.eventos.tempoNaPagina, { segundos: s });
+    } catch (e) {}
+  }
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'hidden') mandarTempo();
+    else if (desde === null) { desde = Date.now(); armarEngajado(); }
+  });
+  window.addEventListener('pagehide', mandarTempo);
+
   // 4. o aviso de cookies e o Meta Pixel
   var escolha = null;
   try { escolha = window.localStorage.getItem(META.chaveDaEscolha); } catch (e) { escolha = null; }
@@ -321,7 +402,7 @@
       var total = (d.scrollHeight || (b && b.scrollHeight) || 0) - (window.innerHeight || d.clientHeight);
       if (total <= 0) return;
       var p = ((topo + 1) / total) * 100;
-      if (p >= 50) umaVez(CONTRATO.eventos.rolagem50);
+      if (p >= 50) { umaVez(CONTRATO.eventos.rolagem50); engajou(); }
       if (p >= 90) umaVez(CONTRATO.eventos.rolagem90);
       if (feitos[CONTRATO.eventos.rolagem50] && feitos[CONTRATO.eventos.rolagem90]) window.removeEventListener('scroll', rolagem);
     } catch (e) {}
@@ -345,6 +426,7 @@
     iniciarCookies();
     prepararLinks();
     umaVez(CONTRATO.eventos.visita);
+    armarEngajado();
     window.addEventListener('scroll', rolagem, { passive: true });
   }
 

@@ -36,7 +36,9 @@ SLUG = re.compile(r'[a-z0-9][a-z0-9-]{2,80}')   # sempre fullmatch (o $ do re ac
 NOME_INTERNO = re.compile('man' + 'tis|' + 'ман' + 'тис', re.I)
 VERSAO = re.compile(r'[0-9a-f]{16,64}')   # sempre fullmatch
 EXT = {'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp'}
-UTM = 'utm_source=blog&utm_medium=site&utm_campaign='
+# (3.10.16) sem utm_medium no HTML: a origem do leitor (o domínio do referrer, 'landing', 'utm.<fonte>' ou 'direto') só o navegador sabe,
+# e o assets/loot-blog-utm.js a põe em todo link do post para o app; sem JavaScript, o app mostra 'não informada'
+UTM = 'utm_source=blog&utm_campaign='
 # (3.10.12, founder 01/01/2027) o rodapé do blog é o da home do idioma: no Contato, o Instagram e o Discord da comunidade, cada um com o ícone
 INSTAGRAM = 'https://www.instagram.com/loot.deep/'
 DISCORD = 'https://discord.gg/5tpqQ5s8gQ'
@@ -310,6 +312,7 @@ def cabeca(l, titulo, descricao, pagina, og_imagem, tipo_og='website', noindex=F
   <script defer src="/_vercel/insights/script.js"></script>
   <script defer src="/assets/loot-site.js"></script>
   <script defer src="/assets/loot-blog.js"></script>
+  <script defer src="/assets/loot-blog-utm.js"></script>
 </head>
 <body>
 '''
@@ -333,7 +336,7 @@ def chamada(l, slug=None):
           <h2 class="dp">{E(t['cta_titulo'])}</h2>
           <p>{E(t['cta_texto'] if slug else t['cta_texto_lista'])}</p>
           <div class="botoes">
-            <a class="btn btn-pri" href="{E(link_do_cadastro(campanha, slug))}" data-acao="solicitar-acesso" data-utm="blog|site|{E(campanha)}" data-volta="{E(volta_do_post(slug))}" onclick="window.va&amp;&amp;window.va('event',{{name:'cta_solicitar_acesso'}})">{E(t['cta_cadastro'] if slug else t['cta_cadastro_lista'])}</a>
+            <a class="btn btn-pri" href="{E(link_do_cadastro(campanha, slug))}" data-acao="solicitar-acesso" data-utm="blog||{E(campanha)}" data-volta="{E(volta_do_post(slug))}" onclick="window.va&amp;&amp;window.va('event',{{name:'cta_solicitar_acesso'}})">{E(t['cta_cadastro'] if slug else t['cta_cadastro_lista'])}</a>
             <a class="btn btn-gh" href="{E(link_do_loot(slug))}">{E(t['cta_conta'])}</a>
           </div>
         </section>'''

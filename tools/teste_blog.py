@@ -210,8 +210,11 @@ def main():
             ok(f'Post 1 em {l}' in lista and 'data-blog="lista"' in lista, f'{l}: a lista no idioma, com o script do blog')
             pg = ler(d, f'{base}/mil-inscricoes-nao-bastam-a1b2c3.html')
             ok(f'<h1 class="dp">Post 1 em {l}</h1>' in pg and pg.count('<p>') >= 2, f'{l}: o post com o título e os 2 parágrafos da ideia')
-            ok('utm_source=blog&amp;utm_medium=site&amp;utm_campaign=mil-inscricoes-nao-bastam-a1b2c3' in pg and 'data-acao="solicitar-acesso" data-utm="blog|site|mil-inscricoes-nao-bastam-a1b2c3"' in pg,
-               f'{l}: a chamada para o Loot com a utm do blog (o cadastro e "já tenho conta")')
+            ok('utm_source=blog&amp;utm_campaign=mil-inscricoes-nao-bastam-a1b2c3' in pg and 'data-acao="solicitar-acesso" data-utm="blog||mil-inscricoes-nao-bastam-a1b2c3"' in pg
+               and 'utm_medium=site' not in pg, f'{l}: a chamada para o Loot com a utm do blog (o cadastro e "já tenho conta"; o utm_medium fica para o navegador)')
+            # 3.10.16: a utm do blog com a origem do leitor (o script comum, depois do loot-site.js) e o caminho do post termina no slug
+            ok(pg.index('/assets/loot-site.js') < pg.index('/assets/loot-blog-utm.js') and '/assets/loot-blog-utm.js' in lista
+               and 'data-blog="post" data-slug="mil-inscricoes-nao-bastam-a1b2c3"' in pg, f'{l}: o post e a lista carregam o loot-blog-utm.js depois do loot-site.js')
             # 3.10.9 (founder 29/12): no lugar de "Solicitar acesso", "Cadastre-se no Loot e veja o post completo", e o cadastro volta ao post
             cad = re.search(r'<a class="btn btn-pri" href="([^"]+)"[^>]*data-volta="([^"]+)"[^>]*>([^<]+)</a>', pg)
             ok(cad and cad.group(3) == blog_textos[l]['cta_cadastro'] and 'Solicitar acesso' not in pg,
@@ -300,6 +303,14 @@ def main():
         site = ler(d, 'assets/loot-site.js')
         ok('comVolta(acesso[i], linkComUtmPropria(acesso[i]) || destino)' in site and "u.searchParams.set('volta', v)" in site,
            'o loot-site.js troca a utm do botão sem perder a volta ao post (data-volta)')
+        bu = ler(d, 'assets/loot-blog-utm.js')
+        ok(all(x in bu for x in ["'utm.' + fonteDaVisita", "return 'landing'", "return 'direto'", "u.searchParams.set('utm_medium', meio)",
+                                 "u.searchParams.set('utm_source', 'blog')", ".slice(0, 40)", "addEventListener('loot:conteudo', fechar)"]) and 'cookie' not in bu.split('*/', 1)[1]
+           and 'localStorage' not in bu, 'o loot-blog-utm.js: utm.<fonte>, landing, o domínio do referrer ou direto; slug em 40; sem cookie nem armazenamento')
+        ok(all(f"{k}: '{v}'" in site for k, v in [('engajado', 'engajado'), ('tempoNaPagina', 'tempo_na_pagina'), ('entrar', 'clique_entrar'),
+                                                  ('tourPlayer', 'tour_player'), ('visaoProduto', 'visao_produto')])
+           and "addEventListener('pagehide', mandarTempo)" in site and 'document.cookie = nomes' in site and site.count('document.cookie') == 2,
+           'o loot-site.js manda ao tracker engajado, tempo na página (pagehide), Entrar, tour do Player e visão de produto, sem cookie novo')
         js = ler(d, 'assets/loot-blog.js')
         ok("data-volta=\"' + esc(volta) + '\"" in js and 'T.cadastro' in js and 'T.solicitar' not in js, 'o navegador (ler.html) desenha o mesmo cadastro com a volta')
         ok("NOME_INTERNO.test(p.slug)" in js, 'o navegador também não desenha post com o nome interno no endereço (loot-blog.js)')

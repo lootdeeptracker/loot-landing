@@ -36,7 +36,8 @@
     return String(txt || '').trim().split(/\n\s*\n/).filter(function (p) { return p.trim(); })
       .map(function (p) { return '<p>' + esc(p.split(/\s+/).join(' ')) + '</p>'; }).join('');
   }
-  function utm(campanha) { return 'utm_source=blog&utm_medium=site&utm_campaign=' + encodeURIComponent(String(campanha).slice(0, 40)); }
+  // (3.10.16) o utm_medium (a origem do leitor) quem põe é o loot-blog-utm.js, em todo link do post para o app
+  function utm(campanha) { return 'utm_source=blog&utm_campaign=' + encodeURIComponent(String(campanha).slice(0, 40)); }
   function linkDoPost(slug) {
     return (T.gerados || []).indexOf(slug) >= 0 ? T.blog + slug + '.html' : T.blog + 'ler.html?p=' + encodeURIComponent(slug);
   }
@@ -59,7 +60,7 @@
     // 3.10.9 (founder 29/12): "Cadastre-se no Loot e veja o post completo": depois do cadastro, o post completo (só caminho interno)
     var volta = slug ? '/api/public/blog/abrir/' + slug : '/api/public/blog/abrir';
     return '<section class="card blog-chamada"><h2 class="dp">' + esc(T.cta_titulo) + '</h2><p>' + esc(T.cta_texto) + '</p><div class="botoes">' +
-      '<a class="btn btn-pri" href="' + esc(APP + '/player-signup?' + utm(camp) + '&volta=' + encodeURIComponent(volta)) + '" data-acao="solicitar-acesso" data-utm="blog|site|' + esc(String(camp).slice(0, 40)) + '" data-volta="' + esc(volta) + '">' + esc(T.cadastro) + '</a>' +
+      '<a class="btn btn-pri" href="' + esc(APP + '/player-signup?' + utm(camp) + '&volta=' + encodeURIComponent(volta)) + '" data-acao="solicitar-acesso" data-utm="blog||' + esc(String(camp).slice(0, 40)) + '" data-volta="' + esc(volta) + '">' + esc(T.cadastro) + '</a>' +
       '<a class="btn btn-gh" href="' + esc(conta) + '">' + esc(T.cta_conta) + '</a></div></section>';
   }
   function corpoDoPost(p, img) {
